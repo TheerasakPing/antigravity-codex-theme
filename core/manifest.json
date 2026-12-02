@@ -101,8 +101,8 @@
       "bytes": 9646
     },
     "runtime/40-status-machine.js": {
-      "sha256": "a7e942771d6cc41982e44f5b9849dbd99b0f4d5153ede54710f5beece4fb12d6",
-      "bytes": 13135
+      "sha256": "8dc3ba837c3d3b4df4586815b1536849f8e9c641df95fff138e6c03dfc1e7384",
+      "bytes": 20085
     },
     "runtime/50-telemetry-ui.js": {
       "sha256": "16f3029a0f7a2c16f196162a8c2137ffdc131516b4979c6db660282441daedb9",
