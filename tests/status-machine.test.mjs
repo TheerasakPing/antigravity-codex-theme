@@ -20,7 +20,7 @@ function loadPureRuntimeHelpers() {
     part30 +
       '\n' +
       part40 +
-      '\nthis.__exports = { cleanModelLabel, normalizeModelMatchKey, isSupersededStepError, selectBestLoadingText, WAIT_DEFAULTS, fmtWaitDuration, isUserCancelError, escapeStatusHtml, computeStatusSnapshot };',
+      '\nthis.__exports = { cleanModelLabel, normalizeModelMatchKey, getSelectedModelLabel, isSupersededStepError, selectBestLoadingText, WAIT_DEFAULTS, fmtWaitDuration, isUserCancelError, escapeStatusHtml, computeStatusSnapshot };',
     ctx
   );
   return ctx.__exports;
@@ -29,6 +29,7 @@ function loadPureRuntimeHelpers() {
 const {
   cleanModelLabel,
   normalizeModelMatchKey,
+  getSelectedModelLabel,
   isSupersededStepError,
   selectBestLoadingText,
   fmtWaitDuration,
@@ -78,6 +79,41 @@ test('Part 30 helpers normalize model labels, detect superseded step errors, and
   );
 });
 
+test('getSelectedModelLabel prefers Antigravity 2.36.0+ data-model-label and falls back cleanly on older builds', () => {
+  const mkScope = (el) => ({ querySelector: (sel) => (sel === '[data-testid="model-selector-trigger"]' ? el : null) });
+  const el236 = {
+    innerText: 'Gemini 4 Neon',
+    getAttribute(k) {
+      if (k === 'data-model-label') return 'Gemini 4 Neon Extra High';
+      if (k === 'aria-label') return '模型，当前：Gemini 4 Neon Extra High（适用于 /btw 及本轮之后发送的消息）';
+      return null;
+    }
+  };
+  assert.equal(getSelectedModelLabel(mkScope(el236)), 'Gemini 4 Neon Extra High');
+
+  // Empty/placeholder data-model-label falls back cleanly to orig/current aria-label
+  const elPlaceholder = {
+    innerText: 'Gemini 4 Carbon Medium',
+    getAttribute(k) {
+      if (k === 'data-model-label') return 'Select model';
+      if (k === 'data-ag-orig-aria-label') return 'Select model, current: Gemini 4 Carbon Medium. Applies to messages sent after this turn';
+      return null;
+    }
+  };
+  assert.equal(getSelectedModelLabel(mkScope(elPlaceholder)), 'Gemini 4 Carbon Medium');
+
+  // Legacy build without data-model-label uses aria-label / innerText
+  const elLegacy = {
+    innerText: 'Claude Sonnet 5.5',
+    getAttribute(k) {
+      if (k === 'aria-label') return 'Model, current: Claude Sonnet 5.5 Medium';
+      return null;
+    }
+  };
+  assert.equal(getSelectedModelLabel(mkScope(elLegacy)), 'Claude Sonnet 5.5 Medium');
+  assert.equal(getSelectedModelLabel(mkScope(null)), '');
+});
+
 test('Idle state stays steady blue even when fullyIdle is false after DONE turn', () => {
   const snap = computeStatusSnapshot({
     now: NOW,
@@ -100,7 +136,7 @@ test('Idle state stays steady blue even when fullyIdle is false after DONE turn'
   assert.equal(snap.visualState, 'idle');
   assert.equal(snap.isExecuting, false);
   assert.equal(snap.chipText, '');
-  assert.ok(snap.dotTitle.startsWith('会话状态：就绪'));
+  assert.ok(snap.dotTitle.startsWith('สถานะเซสชัน: พร้อมใช้งาน'));
 });
 
 test('Active execution pulses blue during normal generation and compacting', () => {
@@ -112,8 +148,8 @@ test('Active execution pulses blue during normal generation and compacting', () 
     lastHb: NOW - 1000
   });
   assert.equal(runSnap.visualState, 'running');
-  assert.equal(runSnap.chipText, '新步执行中...');
-  assert.ok(runSnap.dotTitle.startsWith('会话状态：执行中'));
+  assert.equal(runSnap.chipText, 'กำลังประมวลผล…');
+  assert.ok(runSnap.dotTitle.startsWith('สถานะเซสชัน: กำลังประมวลผล…'));
 
   const compactSnap = computeStatusSnapshot({
     now: NOW,
@@ -123,7 +159,7 @@ test('Active execution pulses blue during normal generation and compacting', () 
     lastHb: NOW - 1000
   });
   assert.equal(compactSnap.visualState, 'running');
-  assert.equal(compactSnap.chipText, '正在压缩...');
+  assert.equal(compactSnap.chipText, 'กำลังบีบอัดบริบท…');
 });
 
 test('Waiting >= 60s transitions to amber slow pulse and notes model switch cold prefill', () => {
@@ -137,8 +173,8 @@ test('Waiting >= 60s transitions to amber slow pulse and notes model switch cold
   });
   assert.equal(snap.visualState, 'slow');
   assert.equal(snap.chipClass, 'is-slow');
-  assert.equal(snap.chipText, '压缩中 · 1m15s');
-  assert.ok(snap.noteHtml.includes('无法复用原 KV 缓存'));
+  assert.equal(snap.chipText, 'กำลังบีบอัดบริบท · 1m15s');
+  assert.ok(snap.noteHtml.includes('มีการเปลี่ยนโมเดล'));
   assert.ok(snap.noteHtml.includes('Gemini 4 Hydrogen (Extra High)'));
   assert.ok(snap.noteHtml.includes('Gemini 4 Carbon (Medium)'));
 
@@ -154,7 +190,7 @@ test('Waiting >= 60s transitions to amber slow pulse and notes model switch cold
   assert.equal(sameModelSnap.visualState, 'slow');
   assert.ok(!sameModelSnap.noteHtml.includes('模型已切换'), 'Extra High + running-state suffix must match as the same model');
   assert.ok(!sameModelSnap.noteHtml.includes('Model cannot be changed'), 'running-state suffix must never leak into tooltip');
-  assert.ok(sameModelSnap.noteHtml.includes('长上下文预填充或后端排队耗时较长'));
+  assert.ok(sameModelSnap.noteHtml.includes('กำลังรอโมเดล'));
 });
 
 test('Model retry transitions to amber slow pulse with live countdown', () => {
@@ -177,8 +213,8 @@ test('Model retry transitions to amber slow pulse with live countdown', () => {
   });
   assert.equal(snap.visualState, 'slow');
   assert.equal(snap.isRetrying, true);
-  assert.equal(snap.chipText, '重试连接中 · 13s');
-  assert.ok(snap.noteHtml.includes('Model unavailable'));
+  assert.equal(snap.chipText, 'กำลังลองเชื่อมต่อใหม่ · 13s');
+  assert.ok(snap.noteHtml.includes('กำลังลองใหม่ครั้งที่ 6 จาก 9 ครั้ง'));
 });
 
 test('Unconnected stream escalates blue (<3s) -> amber (3s-11s) -> red (>=12s)', () => {
@@ -189,12 +225,12 @@ test('Unconnected stream escalates blue (<3s) -> amber (3s-11s) -> red (>=12s)',
 
   const s5 = computeStatusSnapshot({ now: NOW, live, unconnSec: 5, lastHb: NOW });
   assert.equal(s5.visualState, 'slow');
-  assert.equal(s5.chipText, '重连中 · 5s');
+  assert.equal(s5.chipText, 'กำลังเชื่อมต่อ · 5s');
 
   const s14 = computeStatusSnapshot({ now: NOW, live, unconnSec: 14, lastHb: NOW });
   assert.equal(s14.visualState, 'error');
   assert.equal(s14.chipClass, 'is-error');
-  assert.equal(s14.chipText, '未连接 · 14s');
+  assert.equal(s14.chipText, 'การเชื่อมต่อขาดหาย · 14s');
 
   const homeSplash = computeStatusSnapshot({ now: NOW, live, hasConversation: false, unconnSec: 14, lastHb: NOW });
   assert.equal(homeSplash.visualState, 'idle');
@@ -204,7 +240,10 @@ test('Unconnected stream escalates blue (<3s) -> amber (3s-11s) -> red (>=12s)',
 test('Offline, real terminal error, and daemon timeout turn red while user cancellation stays idle', () => {
   const offline = computeStatusSnapshot({ now: NOW, navigatorOnline: false, lastHb: NOW });
   assert.equal(offline.visualState, 'error');
-  assert.equal(offline.chipText, '网络离线');
+  assert.equal(offline.chipText, 'ออฟไลน์');
+  assert.match(offline.dotTitle, /สถานะผิดปกติ/);
+  assert.match(offline.noteHtml, /เครือข่ายขาดการเชื่อมต่อ/);
+  assert.doesNotMatch(offline.chipText + offline.dotTitle + offline.noteHtml, /[\u3400-\u9fff]/);
 
   const canceled = computeStatusSnapshot({
     now: NOW,
@@ -222,6 +261,18 @@ test('Offline, real terminal error, and daemon timeout turn red while user cance
   assert.ok(!xssErr.noteHtml.includes('<img'));
   assert.ok(xssErr.noteHtml.includes('&lt;img'));
 
+  const upstreamChineseError = computeStatusSnapshot({
+    now: NOW,
+    st: { pendingKind: 'idle', lastErrorMsg: '未知错误：连接异常' },
+    lastHb: NOW
+  });
+  assert.equal(upstreamChineseError.visualState, 'error');
+  assert.match(upstreamChineseError.noteHtml, /บริการต้นทางส่งข้อความผิดพลาด/);
+  assert.doesNotMatch(
+    upstreamChineseError.chipText + upstreamChineseError.dotTitle + upstreamChineseError.noteHtml,
+    /[\u3400-\u9fff]/
+  );
+
   const wakeGrace = computeStatusSnapshot({
     now: NOW,
     lastHb: NOW - 120000,
@@ -237,7 +288,8 @@ test('Offline, real terminal error, and daemon timeout turn red while user cance
     documentHidden: false
   });
   assert.equal(daemonDead.visualState, 'error');
-  assert.equal(daemonDead.chipText, '后台断连');
+  assert.equal(daemonDead.chipText, 'บริการเบื้องหลังขาดการเชื่อมต่อ');
+  assert.doesNotMatch(daemonDead.chipText + daemonDead.dotTitle + daemonDead.noteHtml, /[\u3400-\u9fff]/);
   assert.equal(fmtWaitDuration(65), '1m05s');
   assert.equal(isUserCancelError('Cancelled by user'), true);
 });

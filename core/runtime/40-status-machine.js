@@ -293,6 +293,98 @@
       dotTitle = '会话状态：就绪';
     }
 
+    const localizeDiagnostic = (value) => {
+      let message = String(value || '');
+      const replacements = [
+        ['当前网络已断开（离线），无法连接到模型服务', 'เครือข่ายขาดการเชื่อมต่อ ไม่สามารถเชื่อมต่อบริการโมเดลได้'],
+        ['网络已断开（离线），无法连接到模型服务', 'เครือข่ายขาดการเชื่อมต่อ ไม่สามารถเชื่อมต่อบริการโมเดลได้'],
+        ['连接超时', 'หมดเวลาการเชื่อมต่อ'],
+        ['请求超时', 'คำขอหมดเวลา'],
+        ['认证失败', 'การยืนยันตัวตนไม่สำเร็จ'],
+        ['权限不足', 'สิทธิ์ไม่เพียงพอ'],
+        ['服务不可用', 'บริการไม่พร้อมใช้งาน'],
+        ['模型不可用', 'โมเดลไม่พร้อมใช้งาน'],
+        ['连接失败', 'เชื่อมต่อไม่สำเร็จ'],
+        ['网络错误', 'ข้อผิดพลาดเครือข่าย'],
+        ['请求失败', 'คำขอไม่สำเร็จ'],
+        ['服务器错误', 'เซิร์ฟเวอร์เกิดข้อผิดพลาด'],
+        ['重试', 'ลองใหม่'],
+        ['不可用', 'ไม่พร้อมใช้งาน'],
+        ['Failed to fetch', 'ไม่สามารถดึงข้อมูลจากบริการได้'],
+        ['NetworkError', 'เกิดข้อผิดพลาดของเครือข่าย'],
+        ['ERR_CONNECTION_REFUSED', 'ปลายทางปฏิเสธการเชื่อมต่อ'],
+        ['ETIMEDOUT', 'การเชื่อมต่อหมดเวลา'],
+        ['ECONNRESET', 'การเชื่อมต่อถูกรีเซ็ต'],
+        ['Network Error', 'เกิดข้อผิดพลาดของเครือข่าย'],
+        ['Connection refused', 'ปลายทางปฏิเสธการเชื่อมต่อ'],
+        ['Connection reset', 'การเชื่อมต่อถูกรีเซ็ต'],
+        ['timed out', 'การเชื่อมต่อหมดเวลา'],
+        ['unauthorized', 'ไม่ได้รับอนุญาตให้ยืนยันตัวตน'],
+        ['forbidden', 'ไม่มีสิทธิ์เข้าถึง'],
+        ['service unavailable', 'บริการไม่พร้อมใช้งาน'],
+        ['后台统计服务响应超时', 'บริการสถิติด้านหลังตอบสนองเกินเวลา'],
+        ['未收到心跳', 'ไม่ได้รับสัญญาณ heartbeat'],
+        ['超过', 'เกิน'],
+        ['后台断连', 'บริการเบื้องหลังขาดการเชื่อมต่อ']
+      ];
+      for (const [from, to] of replacements) message = message.split(from).join(to);
+      if (/[\u3400-\u9fff]/.test(message)) {
+        const code = message.match(/\b(?:ERR_[A-Z_]+|E[A-Z]{2,}|HTTP\s?\d{3})\b/i);
+        message = 'บริการต้นทางส่งข้อความผิดพลาดที่ยังไม่มีคำแปล โปรดตรวจสอบบันทึกระบบเพื่อดูรายละเอียดทางเทคนิค' +
+          (code ? ' (' + code[0] + ')' : '');
+      }
+      return message;
+    };
+    const diagnostic = localizeDiagnostic(hardErrMsg || daemonProblem || apiErrMsg);
+    const durationLabel = fmtWaitDuration(unconnDurSec || waitDurSec);
+    const retryLeftSec = hasProvider && live.execRetryAtMs && live.execRetryAtMs > now
+      ? Math.max(1, Math.ceil((live.execRetryAtMs - now) / 1000))
+      : 0;
+    if (visualState === 'error') {
+      chipText = offlineProblem
+        ? 'ออฟไลน์'
+        : unconnProblem
+          ? 'การเชื่อมต่อขาดหาย · ' + durationLabel
+          : apiErrMsg
+            ? 'เกิดข้อผิดพลาด'
+            : 'บริการเบื้องหลังขาดการเชื่อมต่อ';
+      dotTitle = 'สถานะผิดปกติ: ' + (diagnostic || 'ตรวจพบปัญหาการเชื่อมต่อ');
+      noteHtml = '<strong>การเชื่อมต่อหรือบริการผิดปกติ</strong><br/>' +
+        escapeStatusHtml(diagnostic || 'โปรดตรวจสอบการเชื่อมต่อและลองอีกครั้ง');
+    } else if (visualState === 'slow') {
+      chipText = unconnSlow
+        ? 'กำลังเชื่อมต่อ · ' + durationLabel
+        : isRetrying
+          ? 'กำลังลองเชื่อมต่อใหม่' + (retryLeftSec ? ' · ' + retryLeftSec + 's' : '')
+          : effKind === 'compact'
+            ? 'กำลังบีบอัดบริบท · ' + fmtWaitDuration(waitDurSec)
+            : effKind === 'tool'
+              ? 'กำลังรอเครื่องมือ · ' + fmtWaitDuration(waitDurSec)
+              : 'กำลังรอโมเดล · ' + fmtWaitDuration(waitDurSec);
+      dotTitle = 'สถานะเซสชัน: ' + chipText;
+      noteHtml = '<strong>' + chipText + '</strong>' +
+        (modelSwitched
+          ? '<br/>มีการเปลี่ยนโมเดล: <code>' + escapeStatusHtml(lastModelDisplay) +
+            '</code> → <code>' + escapeStatusHtml(curModelDisplay) +
+            '</code> อาจต้องประมวลผลบริบทใหม่'
+          : isRetrying && live && live.execAttempt
+            ? '<br/>กำลังลองใหม่ครั้งที่ ' + Number(live.execAttempt) +
+              (live.execMaxAttempts ? ' จาก ' + Number(live.execMaxAttempts) + ' ครั้ง' : '')
+            : diagnostic ? '<br/>' + escapeStatusHtml(diagnostic) : '');
+    } else if (visualState === 'running') {
+      chipText = effKind === 'compact'
+        ? 'กำลังบีบอัดบริบท…'
+        : effKind === 'tool'
+          ? 'กำลังเรียกใช้เครื่องมือ…'
+          : 'กำลังประมวลผล…';
+      dotTitle = 'สถานะเซสชัน: ' + chipText;
+      noteHtml = '';
+    } else {
+      chipText = '';
+      dotTitle = 'สถานะเซสชัน: พร้อมใช้งาน';
+      noteHtml = '';
+    }
+
     return {
       visualState,
       effKind,

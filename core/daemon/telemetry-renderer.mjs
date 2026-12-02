@@ -62,7 +62,7 @@ const THAI_TELEMETRY_REPLACEMENTS = [
   ["TTFT ", "เวลาเริ่มตอบ (TTFT) "],
   ["）", ")"]
 ];
-export function localizeTelemetryHtml(html, locale = "zh-CN") {
+export function localizeTelemetryHtml(html, locale = "th-TH") {
   let output = String(html == null ? "" : html);
   if (locale !== "th-TH") return output;
   for (const [from, to] of THAI_TELEMETRY_REPLACEMENTS) {
@@ -88,7 +88,7 @@ const TURN_TELEMETRY_ENGLISH = {
 };
 const TURN_TELEMETRY_LABELS_CACHE = new Map();
 function loadTurnTelemetryLabels(locale) {
-  const normalized = locale === 'th-TH' || locale === 'en' ? locale : 'zh-CN';
+  const normalized = ['th-TH', 'zh-CN', 'en'].includes(locale) ? locale : 'th-TH';
   const cached = TURN_TELEMETRY_LABELS_CACHE.get(normalized);
   if (cached) return cached;
   if (normalized === 'en') {
@@ -482,7 +482,7 @@ export function formatTurnModelName(gens) {
   return last && last !== first ? `${first} → ${last}` : first;
 }
 
-export function buildTurnSummaries(valid, userStepIdxs, manualLim, fallbackLim, locale = 'zh-CN') {
+export function buildTurnSummaries(valid, userStepIdxs, manualLim, fallbackLim, locale = 'th-TH') {
   if (!valid || valid.length === 0 || !valid.some((it) => it.maxStepIdx >= 0)) {
     return [];
   }
@@ -513,8 +513,8 @@ export function buildTurnSummaries(valid, userStepIdxs, manualLim, fallbackLim, 
   }
 
   const keys = Array.from(bucketMap.keys()).sort((a, b) => a - b);
-  const MIN_STREAM_DUR_SEC = 0.12;
-  const MAX_SANITY_STREAM_TPS = 3000;
+  const MIN_STREAM_DUR_SEC = 0.5;
+  const MAX_SANITY_STREAM_TPS = 1000;
   const turns = [];
   const telemetryLabels = loadTurnTelemetryLabels(locale);
 
@@ -535,6 +535,8 @@ export function buildTurnSummaries(valid, userStepIdxs, manualLim, fallbackLim, 
     let respTokSum = 0;
     let streamSum = 0;
     let totDurSum = 0;
+    let validStreamOutSum = 0;
+    let validStreamDurSum = 0;
     let nativeMaxCtx = 0;
 
     for (let j = 0; j < gens.length; j++) {
@@ -547,6 +549,10 @@ export function buildTurnSummaries(valid, userStepIdxs, manualLim, fallbackLim, 
       respTokSum += g.respTok;
       streamSum += g.stream;
       totDurSum += g.totDur;
+      if (g.stream >= MIN_STREAM_DUR_SEC && g.outTok > 0 && g.outTok / g.stream <= MAX_SANITY_STREAM_TPS) {
+        validStreamOutSum += g.outTok;
+        validStreamDurSum += g.stream;
+      }
       if (g.maxCtx > 0) nativeMaxCtx = g.maxCtx;
     }
 
@@ -554,7 +560,7 @@ export function buildTurnSummaries(valid, userStepIdxs, manualLim, fallbackLim, 
     const lastG = gens[gens.length - 1];
     const lastCtx = lastG.ctx;
     const contextLimit = manualLim > 0 ? manualLim : nativeMaxCtx > 0 ? nativeMaxCtx : fallbackLim;
-    const streamTps = streamSum >= MIN_STREAM_DUR_SEC ? outTokSum / streamSum : 0;
+    const streamTps = validStreamDurSum >= MIN_STREAM_DUR_SEC ? validStreamOutSum / validStreamDurSum : 0;
     const e2eTps = totDurSum > 0 ? outTokSum / totDurSum : 0;
     const tps = Math.round(streamTps > 0 && streamTps <= MAX_SANITY_STREAM_TPS ? streamTps : e2eTps);
     const totalPromptTurn = inTokSum + cacheWriteSum + cacheReadSum;

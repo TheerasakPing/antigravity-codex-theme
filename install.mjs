@@ -159,8 +159,6 @@ async function runInstall() {
     process.exit(1);
   }
 
-  buildManifest(__dirname);
-
   const srcCore = path.join(__dirname, 'core');
   const srcUser = path.join(__dirname, 'user');
   const targetCore = path.join(targetDir, 'core');
@@ -168,8 +166,15 @@ async function runInstall() {
   const backupsDir = path.join(targetDir, 'backups');
   const targetUser = path.join(targetDir, 'user');
 
+  const isInPlaceInstall = path.resolve(__dirname) === targetDir;
+  const fromUpdater = hasFlag('--from-updater') || process.env.AG_FROM_DAEMON_UPDATER === '1';
+  // Never clobber a SHA-256 verified manifest.json during in-place self-updates
+  if (!isInPlaceInstall || (!fromUpdater && !fs.existsSync(path.join(srcCore, 'manifest.json')))) {
+    buildManifest(__dirname);
+  }
+
   let backupCreated = null;
-  if (path.resolve(__dirname) !== targetDir) {
+  if (!isInPlaceInstall) {
     fs.mkdirSync(targetDir, { recursive: true });
 
     const srcManifestPath = path.join(srcCore, 'manifest.json');
@@ -240,6 +245,23 @@ async function runInstall() {
   }
   if (!currentCfg.telemetryLayout) currentCfg.telemetryLayout = 'compact';
   if (!currentCfg.telemetryCacheMode) currentCfg.telemetryCacheMode = 'session';
+  if (!['segments', 'bar', 'rings', 'gauge', 'dots', 'compact'].includes(currentCfg.quotaStyle)) {
+    currentCfg.quotaStyle = 'segments';
+  }
+  if (!['lines', 'text', 'segments', 'rings', 'rows', 'hidden'].includes(currentCfg.quotaOtherStyle)) {
+    currentCfg.quotaOtherStyle = 'lines';
+  }
+  if (!currentCfg.fonts || typeof currentCfg.fonts !== 'object') {
+    currentCfg.fonts = { mode: 'global', global: '', ui: '', chat: '', code: '' };
+  } else {
+    currentCfg.fonts = {
+      mode: currentCfg.fonts.mode === 'split' ? 'split' : 'global',
+      global: typeof currentCfg.fonts.global === 'string' ? currentCfg.fonts.global : '',
+      ui: typeof currentCfg.fonts.ui === 'string' ? currentCfg.fonts.ui : '',
+      chat: typeof currentCfg.fonts.chat === 'string' ? currentCfg.fonts.chat : '',
+      code: typeof currentCfg.fonts.code === 'string' ? currentCfg.fonts.code : ''
+    };
+  }
   if (!currentCfg.modules || typeof currentCfg.modules !== 'object') {
     currentCfg.modules = {};
   }
@@ -247,6 +269,10 @@ async function runInstall() {
     'theme',
     'i18n',
     'metrics',
+    'quota',
+    'quotaSidebar',
+    'activityView',
+    'usageAnalytics',
     'sshRemote',
     'promptSuggestions',
     'deadlockHealer',
@@ -275,6 +301,30 @@ async function runInstall() {
   }
   if (!fs.existsSync(path.join(targetCore, 'runtime', '50-telemetry-ui.js'))) {
     currentCfg.modules.metrics = false;
+  }
+  if (!fs.existsSync(path.join(targetCore, 'runtime', '55-quota-ui.js'))) {
+    currentCfg.modules.quota = false;
+    currentCfg.modules.quotaSidebar = false;
+  } else {
+    if (typeof currentCfg.modules.quota !== 'boolean') currentCfg.modules.quota = true;
+    if (typeof currentCfg.modules.quotaSidebar !== 'boolean') currentCfg.modules.quotaSidebar = true;
+  }
+  if (
+    !fs.existsSync(path.join(targetCore, 'runtime', '65-activity-view.js')) ||
+    !fs.existsSync(path.join(targetCore, 'daemon', 'activity-previews.mjs'))
+  ) {
+    currentCfg.modules.activityView = false;
+  } else if (typeof currentCfg.modules.activityView !== 'boolean') {
+    currentCfg.modules.activityView = false;
+  }
+  if (
+    typeof currentCfg.modules.usageAnalytics !== 'boolean' ||
+    !fs.existsSync(path.join(targetCore, 'runtime', '68-usage-analytics.js')) ||
+    !fs.existsSync(path.join(targetCore, 'styles', '42-usage-analytics.css')) ||
+    !fs.existsSync(path.join(targetCore, 'daemon', 'usage-analytics.mjs')) ||
+    !fs.existsSync(path.join(targetCore, 'daemon', 'protobuf.mjs'))
+  ) {
+    currentCfg.modules.usageAnalytics = false;
   }
   if (
     !fs.existsSync(path.join(targetCore, 'runtime', '70-prompt-suggestions.js')) ||
@@ -305,9 +355,11 @@ async function runInstall() {
 
   const serviceInfo = registerSystemService(targetDir, wrapperDaemon);
 
-  spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', realDaemon, '--once'], {
-    stdio: 'inherit'
-  });
+  if (!serviceInfo?.restartedInPlace) {
+    spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', realDaemon, '--once'], {
+      stdio: 'inherit'
+    });
+  }
 
   const postEnv = await detectEnvironment(currentCfg.channel);
   const live = await inspectLiveWindow(postEnv);
@@ -454,6 +506,12 @@ async function runUninstall() {
 
   uninstallSystemService(targetDir);
   removeCdpLaunchers();
+  try {
+    fs.rmSync(path.join(os.homedir(), '.gemini', 'antigravity', 'cache', 'codex-theme'), {
+      recursive: true,
+      force: true
+    });
+  } catch {}
 
   if (fs.existsSync(userConfigPath) && fs.existsSync(realDaemon)) {
     try {
@@ -548,14 +606,14 @@ switch (subcommand) {
   }
   default:
     console.log(`antigravity-codex-theme CLI Usage:
-  node install.mjs install        [--channel auto|stable|insiders] [--preset codex-pure-white|codex-dark] [--only theme,i18n,metrics,fixes,suggest] [--without <list>] [--minimal] [--with-launcher] [--sync-user]
+  node install.mjs install        [--channel auto|stable|insiders] [--preset codex-pure-white|codex-dark] [--only theme,i18n,metrics,fixes,suggest,activity,analytics] [--without <list>] [--minimal] [--with-launcher] [--sync-user]
   node install.mjs update         [--check] [--ref <branch|tag>]
   node install.mjs relaunch       [--channel auto|stable|insiders] [--force]
   node install.mjs doctor         [--channel auto|stable|insiders]
   node install.mjs verify         [--safe-mode] [--channel auto|stable|insiders]
   node install.mjs rollback
   node install.mjs uninstall
-  node install.mjs sparse-paths   [--only theme,i18n,metrics,fixes,suggest] [--without <list>] [--json]
+  node install.mjs sparse-paths   [--only theme,i18n,metrics,fixes,suggest,activity,analytics] [--without <list>] [--json]
   node install.mjs build-manifest
   node install.mjs pack`);
     break;

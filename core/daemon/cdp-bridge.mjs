@@ -16,12 +16,12 @@ import {
   getDaemonPidCandidateDirs,
   terminateDaemonPids
 } from '../shared.mjs';
-import { ROOT_DIR } from './paths.mjs';
+import { ROOT_DIR, scanUserInstalledFonts } from './paths.mjs';
 import { createCdpRelaunchController } from './cdp-relaunch.mjs';
 
 export const ALLOWED_EXTERNAL_LINKS = Object.freeze({
   github: 'https://github.com/nkjDSLcvanv/antigravity-codex-theme',
-  feedback: 'https://x.com/shehxuhxjx66088/status/2124698149742883293?a=EQtEZD2AMCGaj9bBRIo&s=20'
+  feedback: 'https://x.com/shehxuhxjx66088/status/2126138218185965569?a=GTzmV7FcYi2Wj97aJ1U&s=20'
 });
 
 export function openAllowlistedExternalLink(key, { execFileFn = execFile, platform = process.platform } = {}) {
@@ -92,7 +92,7 @@ function getTargetOriginKey(urlStr) {
 }
 
 export function buildMetricsSessionKey({ cascadeId, rawDbSig, locale, manualContextLimit = 0, fallbackContextLimit = 256000, telemetryLayout = 'compact', telemetryCacheMode = 'session', lsSig = '' }) {
-  const normalizedLocale = ['en', 'zh-CN', 'th-TH'].includes(locale) ? locale : 'zh-CN';
+  const normalizedLocale = ['en', 'zh-CN', 'th-TH'].includes(locale) ? locale : 'th-TH';
   return `${cascadeId}@${rawDbSig}|locale:${normalizedLocale}|lim:${manualContextLimit || 0}:${fallbackContextLimit || 256000}|ly:${telemetryLayout}:${telemetryCacheMode}${lsSig ? `|ls:${lsSig}` : ''}`;
 }
 
@@ -138,6 +138,55 @@ export function isSkippedTargetCoolingDown(entry, currentOrigin, nowMs = Date.no
   if (!entry || entry.origin !== currentOrigin) return false;
   if (entry.exhausted) return true;
   return nowMs < Number(entry.nextRetryAtMs || 0);
+}
+
+export function shouldTriggerImmediateTargetDiscovery(msg, attachedTargetIds = null, options = {}) {
+  if (!msg || typeof msg !== 'object') return false;
+  const method = msg.method;
+  const hasAttached = (id) =>
+    Boolean(id && typeof attachedTargetIds?.has === 'function' && attachedTargetIds.has(id));
+
+  if (method === 'Target.targetCreated' || method === 'Target.targetInfoChanged') {
+    const info = msg.params?.targetInfo;
+    if (!info || typeof info !== 'object') return false;
+    const targetId = String(info.targetId || '');
+    if (!targetId || hasAttached(targetId)) return false;
+    const type = String(info.type || '');
+    const url = String(info.url || '');
+    const title = String(info.title || '');
+    if (type === 'iframe') {
+      return url.startsWith('plugin://swarm--');
+    }
+    if (type === 'page') {
+      if (!url || url.startsWith('devtools://') || title.includes('Launchpad')) return false;
+      if (!sharedIsAllowedOrigin(url, options?.allowedOrigins)) return false;
+      const skippedEntry = options?.skippedTargets?.get?.(targetId);
+      if (skippedEntry && isSkippedTargetCoolingDown(skippedEntry, getTargetOriginKey(url), options?.nowMs)) {
+        return false;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  if (method === 'Page.frameNavigated') {
+    const frame = msg.params?.frame;
+    if (!frame || !frame.parentId) return false;
+    const frameUrl = String(frame.url || '');
+    if (!frameUrl.startsWith('plugin://swarm--')) return false;
+    const frameId = String(frame.id || '');
+    if (frameId && hasAttached(frameId)) return false;
+    return true;
+  }
+
+  if (method === 'Page.frameAttached') {
+    if (!msg.params?.parentFrameId) return false;
+    const frameId = String(msg.params?.frameId || '');
+    if (frameId && hasAttached(frameId)) return false;
+    return true;
+  }
+
+  return false;
 }
 
 const DAEMON_EXTRA_PATTERNS = ['theme-patch', 'antigravity-font-daemon.mjs', 'antigravity-codex-daemon.mjs'];
@@ -322,6 +371,9 @@ export function createCdpManager({
   bundleCtrl,
   metricsReader,
   promptSuggester = null,
+  activityPreviewReader = null,
+  cdpRelaunchCtrl: customRelaunchCtrl = null,
+  usageAnalyticsReader = null,
   hasSqlite,
   runOnce = false,
   safeMode = false,
@@ -335,7 +387,7 @@ export function createCdpManager({
   const skippedNonHostTargets = new Map();
   const targetMetaMap = new Map();
   const targetThemeModes = new Map();
-  const cdpRelaunchCtrl = createCdpRelaunchController();
+  const cdpRelaunchCtrl = customRelaunchCtrl || createCdpRelaunchController();
   const sshRemoteCtrl = createSshRemoteController();
   let isSyncing = false;
   let superseded = false;
@@ -343,9 +395,60 @@ export function createCdpManager({
   let lastTargetDiscoveryMs = 0;
   let hadAttachedTarget = false;
   let fastWatchUntilMs = 0;
+  let immediateDiscoveryTimer = null;
+  let pendingImmediateDiscovery = false;
+  let lastFrameAttachedDiscoveryMs = 0;
+  let closed = false;
+  let lastSyncedActivityViewJson = '';
   const TARGET_DISCOVERY_INTERVAL_MS = 12500;
   const FAST_WATCH_INTERVAL_MS = 650;
   const NORMAL_SYNC_INTERVAL_MS = 2500;
+  const FRAME_ATTACHED_COOLDOWN_MS = 500;
+
+  function clearImmediateDiscoveryTimer() {
+    if (immediateDiscoveryTimer) {
+      clearTimeout(immediateDiscoveryTimer);
+      immediateDiscoveryTimer = null;
+    }
+  }
+
+  function scheduleImmediateTargetDiscovery(delayMs = 60) {
+    if (runOnce || superseded || closed) return;
+    lastTargetDiscoveryMs = 0;
+    if (isSyncing) {
+      pendingImmediateDiscovery = true;
+      return;
+    }
+    if (immediateDiscoveryTimer) return;
+    const waitMs = Number.isFinite(delayMs) && delayMs >= 0 ? delayMs : 60;
+    immediateDiscoveryTimer = setTimeout(() => {
+      immediateDiscoveryTimer = null;
+      if (runOnce || superseded || closed) return;
+      if (isSyncing) {
+        pendingImmediateDiscovery = true;
+        return;
+      }
+      void sync().catch(() => {});
+    }, waitMs);
+    immediateDiscoveryTimer.unref?.();
+  }
+
+  async function broadcastActivityPrefs(prefsObj, excludeTargetId = null) {
+    const rawJson = JSON.stringify(prefsObj || {});
+    lastSyncedActivityViewJson = rawJson;
+    const prefJson = rawJson.replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+    for (const [entryId, entry] of attachedTargets.entries()) {
+      if (!entry.hostConfirmed || entry.isSwarmIframe) continue;
+      if (excludeTargetId && entryId === excludeTargetId) continue;
+      if (typeof entry.send !== 'function') continue;
+      try {
+        await entry.send('Runtime.evaluate', {
+          expression: `if (typeof window.__ag_on_activity_prefs_sync === 'function') { window.__ag_on_activity_prefs_sync(${prefJson}); }`,
+          returnByValue: false
+        });
+      } catch {}
+    }
+  }
 
   function triggerFastWatch(durationMs = 30000) {
     fastWatchUntilMs = Math.max(fastWatchUntilMs, Date.now() + durationMs);
@@ -568,6 +671,9 @@ export function createCdpManager({
                   if (/^[0-9a-f-]{36}$/i.test(s) && !out.includes(s)) out.push(s);
                 };
                 if (window.__ag_watched_cascade_id) add(window.__ag_watched_cascade_id);
+                document.querySelectorAll('[data-testid="conversation-view"]').forEach((el) => {
+                  add(el.getAttribute('data-cascade-id') || el.getAttribute('data-quotable-pane-cascade-id'));
+                });
                 const m = window.location.pathname.match(/\\/c\\/([0-9a-f-]{36})/i);
                 if (m) {
                   add(m[1]);
@@ -719,9 +825,12 @@ export function createCdpManager({
             `[Daemon] Attached ${isSwarmIframe ? 'swarm iframe' : 'target'}: ${target.id} (${target.title || 'Untitled'}) [${endpoint.channel}]`
           );
           if (!isSwarmIframe) {
+            await send('Target.setDiscoverTargets', { discover: true }).catch(() => {});
             await send('Runtime.addBinding', { name: '__agRequestMetrics' });
             await send('Runtime.addBinding', { name: '__agSyncHostThemeMode' });
             await send('Runtime.addBinding', { name: '__agRequestPromptSuggestion' });
+            await send('Runtime.addBinding', { name: '__agRequestActivityPreviews' });
+            await send('Runtime.addBinding', { name: '__agRequestUsageAnalytics' });
             await send('Runtime.addBinding', { name: '__agGetSettingsState' });
             await send('Runtime.addBinding', { name: '__agUpdateSettings' });
             await send('Runtime.addBinding', { name: '__agOpenExternalUrl' });
@@ -784,42 +893,149 @@ export function createCdpManager({
               return;
             }
             if (msg.method === 'Runtime.bindingCalled' && msg.params?.name === '__agRequestPromptSuggestion') {
-              const { activeConfig } = bundleCtrl.getState();
-              if (
-                isSwarmIframe ||
-                !hostConfirmed ||
-                !promptSuggester ||
-                !activeConfig.enabled ||
-                !activeConfig.modules.promptSuggestions
-              ) {
-                return;
-              }
+              if (isSwarmIframe || !hostConfirmed) return;
               let req = {};
               try {
                 req = msg.params.payload ? JSON.parse(String(msg.params.payload)) : {};
               } catch {}
               const reqId = String(req?.reqId || '');
+              const replyPromptSuggestion = async (outObj) => {
+                if (ws.readyState !== WebSocket.OPEN) return;
+                const payloadJson = JSON.stringify(outObj)
+                  .replace(/\u2028/g, '\\u2028')
+                  .replace(/\u2029/g, '\\u2029');
+                try {
+                  await send('Runtime.evaluate', {
+                    expression: `if (typeof window.__ag_on_prompt_suggestion === 'function') { window.__ag_on_prompt_suggestion(${JSON.stringify(reqId)}, ${payloadJson}); }`,
+                    returnByValue: false
+                  });
+                } catch {}
+              };
+              const { activeConfig } = bundleCtrl.getState();
+              if (!promptSuggester || !activeConfig.enabled || !activeConfig.modules.promptSuggestions) {
+                if (reqId) {
+                  void replyPromptSuggestion({ ok: false, completed: false, suggestion: '' });
+                }
+                return;
+              }
               const fingerprint = String(req?.fingerprint || '').trim();
+              const conversationId = String(req?.conversationId || '').trim().slice(0, 128);
+              const scopeId = conversationId || (target && target.id ? `target:${target.id}` : '');
               const lastUser = String(req?.lastUser || '').trim().slice(-600);
               const lastAssistant = String(req?.lastAssistant || '').trim().slice(-1400);
               void (async () => {
                 let out;
                 try {
-                  const suggestion = await promptSuggester.suggest({ fingerprint, lastUser, lastAssistant });
-                  out = { ok: true, suggestion };
-                } catch (err) {
-                  out = { ok: false, suggestion: '', error: err?.message || String(err || 'prompt suggestion failed') };
-                }
-                if (ws.readyState === WebSocket.OPEN) {
-                  const payloadJson = JSON.stringify(out)
-                    .replace(/\u2028/g, '\\u2028')
-                    .replace(/\u2029/g, '\\u2029');
-                  try {
-                    await send('Runtime.evaluate', {
-                      expression: `if (typeof window.__ag_on_prompt_suggestion === 'function') { window.__ag_on_prompt_suggestion(${JSON.stringify(reqId)}, ${payloadJson}); }`,
-                      returnByValue: false
+                  if (typeof promptSuggester.suggestWithMeta === 'function') {
+                    const res = await promptSuggester.suggestWithMeta({
+                      fingerprint,
+                      conversationId,
+                      scopeId,
+                      lastUser,
+                      lastAssistant
                     });
-                  } catch {}
+                    out = {
+                      ok: true,
+                      completed: Boolean(res?.completed),
+                      suggestion: String(res?.suggestion || '')
+                    };
+                  } else {
+                    const suggestion = await promptSuggester.suggest({
+                      fingerprint,
+                      conversationId,
+                      scopeId,
+                      lastUser,
+                      lastAssistant
+                    });
+                    out = { ok: true, completed: true, suggestion: String(suggestion || '') };
+                  }
+                } catch (err) {
+                  out = {
+                    ok: false,
+                    completed: false,
+                    suggestion: '',
+                    error: err?.message || String(err || 'prompt suggestion failed')
+                  };
+                }
+                await replyPromptSuggestion(out);
+              })();
+              return;
+            }
+            if (msg.method === 'Runtime.bindingCalled' && msg.params?.name === '__agRequestActivityPreviews') {
+              if (isSwarmIframe || !hostConfirmed) return;
+              let req = {};
+              try {
+                req = msg.params.payload ? JSON.parse(String(msg.params.payload)) : {};
+              } catch {}
+              const reqId = String(req?.reqId || '');
+              const replyActivityPreviews = async (outObj) => {
+                if (ws.readyState !== WebSocket.OPEN) return;
+                const payloadJson = JSON.stringify(outObj)
+                  .replace(/\u2028/g, '\\u2028')
+                  .replace(/\u2029/g, '\\u2029');
+                try {
+                  await send('Runtime.evaluate', {
+                    expression: `if (typeof window.__ag_on_activity_previews === 'function') { window.__ag_on_activity_previews(${JSON.stringify(reqId)}, ${payloadJson}); }`,
+                    returnByValue: false
+                  });
+                } catch {}
+              };
+              const { activeConfig } = bundleCtrl.getState();
+              if (!activityPreviewReader || !activeConfig.enabled || !activeConfig.modules?.activityView) {
+                if (reqId) {
+                  void replyActivityPreviews({
+                    ok: false,
+                    sqliteAvailable: Boolean(activityPreviewReader),
+                    previews: {}
+                  });
+                }
+                return;
+              }
+              const cascadeIds = Array.isArray(req?.cascadeIds) ? req.cascadeIds : [];
+              void (async () => {
+                let out;
+                try {
+                  out = activityPreviewReader.getActivityPreviews(cascadeIds, endpoint.conversationsDir);
+                } catch (err) {
+                  out = { ok: false, previews: {}, error: err?.message || String(err || 'preview read failed') };
+                }
+                await replyActivityPreviews(out);
+              })();
+              return;
+            }
+            if (msg.method === 'Runtime.bindingCalled' && msg.params?.name === '__agRequestUsageAnalytics') {
+              if (isSwarmIframe || !hostConfirmed || ws.readyState !== WebSocket.OPEN) return;
+              let req;
+              try {
+                req = JSON.parse(msg.params.payload);
+              } catch {
+                return;
+              }
+              if (typeof req?.reqId !== 'string' || !req.reqId) return;
+              const reqId = req.reqId;
+              const replyUsageAnalytics = async (outObj) => {
+                if (ws.readyState !== WebSocket.OPEN) return;
+                const args = [reqId, outObj].map((value) =>
+                  JSON.stringify(value).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
+                );
+                try {
+                  await send('Runtime.evaluate', {
+                    expression: `if (typeof window.__ag_on_usage_analytics === 'function') { window.__ag_on_usage_analytics(${args.join(', ')}); }`,
+                    returnByValue: false
+                  });
+                } catch {}
+              };
+              const { activeConfig } = bundleCtrl.getState();
+              if (!usageAnalyticsReader || !activeConfig.enabled || !activeConfig.modules?.usageAnalytics) {
+                void replyUsageAnalytics({ ok: false, sqliteAvailable: Boolean(usageAnalyticsReader), error: 'disabled' });
+                return;
+              }
+              void (async () => {
+                try {
+                  const out = await usageAnalyticsReader.getUsageAnalytics(endpoint.conversationsDir, req);
+                  await replyUsageAnalytics(out);
+                } catch (err) {
+                  await replyUsageAnalytics({ ok: false, error: err?.message || 'Usage scan failed' });
                 }
               })();
               return;
@@ -876,12 +1092,20 @@ export function createCdpManager({
                   out = { ok: false, applied: false, error: 'Update already in progress' };
                 } else {
                   updateApplyInFlight = true;
+                  let keepLockForRestart = false;
                   try {
                     out = await applyPluginUpdate({ targetDir: ROOT_DIR, ref, scheduleRestart: true });
+                    keepLockForRestart = Boolean(out?.ok && out?.restarting);
                   } catch (err) {
                     out = { ok: false, applied: false, error: err?.message || String(err || 'Update failed') };
                   } finally {
-                    updateApplyInFlight = false;
+                    if (keepLockForRestart) {
+                      setTimeout(() => {
+                        updateApplyInFlight = false;
+                      }, 18000).unref?.();
+                    } else {
+                      updateApplyInFlight = false;
+                    }
                   }
                 }
                 if (ws.readyState === WebSocket.OPEN) {
@@ -947,20 +1171,29 @@ export function createCdpManager({
                     modelsInfo = await promptSuggester.listModels({ force: refreshModels });
                   } catch {}
                 }
+                let installedFonts = null;
+                try {
+                  installedFonts = scanUserInstalledFonts({ force: forceReload });
+                } catch {}
                 const out = {
                   ok: true,
                   version: cachedPatchVersion,
                   config: {
                     enabled: activeConfig.enabled,
-                    locale: activeConfig.locale || 'zh-CN',
+                    locale: activeConfig.locale || 'th-TH',
                     telemetryLayout: activeConfig.telemetryLayout,
                     telemetryCacheMode: activeConfig.telemetryCacheMode,
+                    quotaStyle: activeConfig.quotaStyle,
+                    quotaOtherStyle: activeConfig.quotaOtherStyle,
+                    activityView: activeConfig.activityView,
+                    fonts: Object.assign({ mode: 'global', global: '', ui: '', chat: '', code: '' }, activeConfig.fonts || {}),
                     promptSuggestionModel: activeConfig.promptSuggestionModel,
                     sshHosts: Array.isArray(activeConfig.sshHosts) ? activeConfig.sshHosts : [],
                     modules: Object.assign({}, activeConfig.modules)
                   },
                   agyStatus,
-                  modelsInfo
+                  modelsInfo,
+                  installedFonts
                 };
                 if (ws.readyState === WebSocket.OPEN) {
                   const payloadJson = JSON.stringify(out)
@@ -1003,13 +1236,22 @@ export function createCdpManager({
                   if (!activeConfig.enabled) {
                     targetThemeModes.clear();
                   }
+                  const patchKeys = Object.keys(patch || {});
+                  const isActivityPrefsOnly = patchKeys.length === 1 && patchKeys[0] === 'activityView';
                   for (const entry of attachedTargets.values()) {
                     if (!entry.hostConfirmed) continue;
                     try {
                       if (entry.updateNewDocScript) await entry.updateNewDocScript();
-                      if (entry.inject) await entry.inject();
-                      if (entry.syncMetricsForSession) await entry.syncMetricsForSession(true);
+                      if (!isActivityPrefsOnly) {
+                        if (entry.inject) await entry.inject();
+                        if (entry.syncMetricsForSession) await entry.syncMetricsForSession(true);
+                      }
                     } catch {}
+                  }
+                  if (isActivityPrefsOnly) {
+                    await broadcastActivityPrefs(activeConfig.activityView, target.id);
+                  } else {
+                    lastSyncedActivityViewJson = JSON.stringify(activeConfig.activityView || {});
                   }
                 }
                 const { activeConfig, cachedPatchVersion } = bundleCtrl.getState();
@@ -1023,9 +1265,13 @@ export function createCdpManager({
                   version: cachedPatchVersion,
                   config: {
                     enabled: activeConfig.enabled,
-                    locale: activeConfig.locale || 'zh-CN',
+                    locale: activeConfig.locale || 'th-TH',
                     telemetryLayout: activeConfig.telemetryLayout,
                     telemetryCacheMode: activeConfig.telemetryCacheMode,
+                    quotaStyle: activeConfig.quotaStyle,
+                    quotaOtherStyle: activeConfig.quotaOtherStyle,
+                    activityView: activeConfig.activityView,
+                    fonts: Object.assign({ mode: 'global', global: '', ui: '', chat: '', code: '' }, activeConfig.fonts || {}),
                     promptSuggestionModel: activeConfig.promptSuggestionModel,
                     sshHosts: Array.isArray(activeConfig.sshHosts) ? activeConfig.sshHosts : [],
                     modules: Object.assign({}, activeConfig.modules)
@@ -1047,6 +1293,26 @@ export function createCdpManager({
               return;
             }
             if (!initialAttachDone) return;
+            if (!isSwarmIframe && hostConfirmed) {
+              const { activeConfig } = bundleCtrl.getState();
+              if (
+                shouldTriggerImmediateTargetDiscovery(msg, attachedTargets, {
+                  allowedOrigins: activeConfig.allowedOrigins,
+                  skippedTargets: skippedNonHostTargets
+                })
+              ) {
+                if (msg.method === 'Page.frameAttached') {
+                  const nowMs = Date.now();
+                  if (nowMs - lastFrameAttachedDiscoveryMs >= FRAME_ATTACHED_COOLDOWN_MS) {
+                    lastFrameAttachedDiscoveryMs = nowMs;
+                    scheduleImmediateTargetDiscovery(60);
+                  }
+                } else {
+                  scheduleImmediateTargetDiscovery(60);
+                }
+                return;
+              }
+            }
             if (
               msg.method === 'Page.frameNavigated' ||
               msg.method === 'Page.loadEventFired' ||
@@ -1106,6 +1372,7 @@ export function createCdpManager({
   async function sync() {
     if (isSyncing) return;
     if (!checkLockOwnership()) return;
+    closed = false;
     isSyncing = true;
     syncTickCount = (syncTickCount + 1) % 6000;
     try {
@@ -1115,6 +1382,13 @@ export function createCdpManager({
         promptSuggester.syncState();
       }
       const { activeConfig } = bundleCtrl.getState();
+      const curActivityViewJson = JSON.stringify(activeConfig.activityView || {});
+      const activityPrefsChangedOnDisk = Boolean(
+        bundleChanged && lastSyncedActivityViewJson && curActivityViewJson !== lastSyncedActivityViewJson
+      );
+      if (!lastSyncedActivityViewJson) {
+        lastSyncedActivityViewJson = curActivityViewJson;
+      }
       if (sshRemoteCtrl && typeof sshRemoteCtrl.syncState === 'function') {
         sshRemoteCtrl.syncState({
           enabled: Boolean(activeConfig.enabled && activeConfig.modules?.sshRemote),
@@ -1142,9 +1416,12 @@ export function createCdpManager({
       }
 
       lastTargetDiscoveryMs = nowMs;
+      clearImmediateDiscoveryTimer();
+      pendingImmediateDiscovery = false;
       const activeTargetIds = new Set();
       const seenRawTargetIds = new Set();
       const reachableChannels = new Set();
+      const fallbackProbedEndpoints = [];
       const pendingPages = [];
       const pendingIframes = [];
       const probedPorts = new Set();
@@ -1152,6 +1429,7 @@ export function createCdpManager({
       for (const endpoint of activeConfig.endpoints) {
         const port = readPortFromFile(endpoint.portFile);
         let targets = [];
+        let usedFallbackPort = false;
         if (port && !probedPorts.has(port)) {
           probedPorts.add(port);
           targets = await fetchTargetsFromPort(port);
@@ -1164,15 +1442,18 @@ export function createCdpManager({
           (runOnce || nowMs >= (fallbackBackoffUntil.get(endpoint.fallbackPort) || 0))
         ) {
           probedPorts.add(endpoint.fallbackPort);
+          usedFallbackPort = true;
           targets = await fetchTargetsFromPort(endpoint.fallbackPort);
           if (targets.length === 0) {
             fallbackBackoffUntil.set(endpoint.fallbackPort, nowMs + 10000);
-          } else {
-            fallbackBackoffUntil.delete(endpoint.fallbackPort);
           }
         }
         if (targets.length === 0) continue;
-        reachableChannels.add(endpoint.channel);
+        if (!usedFallbackPort) {
+          reachableChannels.add(endpoint.channel);
+        } else {
+          fallbackProbedEndpoints.push(endpoint);
+        }
 
         for (const t of targets) {
           if (!t?.id) continue;
@@ -1234,6 +1515,9 @@ export function createCdpManager({
 
       await syncTargetBatch(pendingPages);
       await syncTargetBatch(pendingIframes);
+      if (activityPrefsChangedOnDisk) {
+        await broadcastActivityPrefs(activeConfig.activityView, null);
+      }
 
       for (const [id, entry] of attachedTargets.entries()) {
         if (!activeTargetIds.has(id)) {
@@ -1245,7 +1529,22 @@ export function createCdpManager({
         }
       }
 
-      if (pendingPages.length === 0 && attachedTargets.size === 0) {
+      const confirmedHostChannels = new Set();
+      for (const entry of attachedTargets.values()) {
+        if (entry.hostConfirmed && entry.endpoint?.channel) {
+          confirmedHostChannels.add(entry.endpoint.channel);
+          reachableChannels.add(entry.endpoint.channel);
+        }
+      }
+      for (const ep of fallbackProbedEndpoints) {
+        if (confirmedHostChannels.has(ep.channel)) {
+          fallbackBackoffUntil.delete(ep.fallbackPort);
+        } else {
+          fallbackBackoffUntil.set(ep.fallbackPort, nowMs + 10000);
+        }
+      }
+
+      if (attachedTargets.size === 0) {
         const relaunched = cdpRelaunchCtrl.maybeAutoRelaunchColdStartWithoutCdp({
           activeConfig,
           safeMode,
@@ -1270,10 +1569,18 @@ export function createCdpManager({
       }
     } finally {
       isSyncing = false;
+      if (pendingImmediateDiscovery && !runOnce && !superseded && !closed) {
+        pendingImmediateDiscovery = false;
+        lastTargetDiscoveryMs = 0;
+        scheduleImmediateTargetDiscovery(30);
+      }
     }
   }
 
   function closeAll() {
+    closed = true;
+    pendingImmediateDiscovery = false;
+    clearImmediateDiscoveryTimer();
     if (promptSuggester && typeof promptSuggester.stop === 'function') {
       promptSuggester.stop({ terminateAll: true });
     }

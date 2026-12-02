@@ -100,7 +100,8 @@
         'ag-settings-nav-wrap',
         'ag-settings-pane',
         'ag-settings-model-menu',
-        'ag-settings-effort-menu'
+        'ag-settings-effort-menu',
+        'ag-settings-font-menu'
       ]) {
         const el = document.getElementById(id);
         if (el) el.remove();
@@ -139,8 +140,10 @@
       let reqSeq = 0;
       const pendingReqs = new Map();
       let scanTimer = null;
+      let delayedScanTimer = null;
       let statusPollTimer = null;
       let saveBadgeTimer = null;
+      let applyTimeoutTimer = null;
       let hoverSwitchTimer = null;
       let lastSubAnchorBtn = null;
       let hoveredFamilyKey = '';
@@ -153,11 +156,223 @@
       let boundSidebarClick = null;
 
       const bootUserCfg = boot.userConfig && typeof boot.userConfig === 'object' ? boot.userConfig : {};
+      const normalizeLocalFonts = (raw) => {
+        const src = raw && typeof raw === 'object' ? raw : {};
+        return {
+          mode: src.mode === 'split' ? 'split' : 'global',
+          global: typeof src.global === 'string' ? src.global : '',
+          ui: typeof src.ui === 'string' ? src.ui : '',
+          chat: typeof src.chat === 'string' ? src.chat : '',
+          code: typeof src.code === 'string' ? src.code : ''
+        };
+      };
+      function getShortVersionTag() {
+        const m = String(PATCH_VERSION || '').match(/^(\d+\.\d+(?:\.\d+)?)/);
+        return m ? 'v' + m[1] : 'v1.2';
+      }
+
+      const APPLY_RELOAD_TIMEOUT_MS = 20000;
+      const currentCoreHash = typeof CORE_HASH === 'string' ? CORE_HASH : '';
+      const currentDaemonBootId = typeof DAEMON_BOOT_ID === 'string' ? DAEMON_BOOT_ID : '';
+      const currentBootSeq =
+        typeof BUNDLE_BOOT_SEQ === 'number' ? BUNDLE_BOOT_SEQ : Number(window.__ag_bundle_boot_seq) || 0;
+
+      const VALID_COMPLETED_UPDATE_STATUSES = new Set([
+        'up_to_date',
+        'ahead',
+        'update_available',
+        'main_diff',
+        'error'
+      ]);
+
+      function makeIdleUpdateState(currentVersion = '') {
+        return {
+          phase: 'idle',
+          status: 'idle',
+          currentVersion,
+          latestVersion: '',
+          updateAvailable: false,
+          canSyncMain: false,
+          changedCount: 0,
+          targetRef: 'main',
+          error: ''
+        };
+      }
+
+      function sanitizeTransientUpdateState(state, { markInterruptedUpdating = false } = {}) {
+        const liveShort = getShortVersionTag().replace(/^v/i, '');
+        const fallback = makeIdleUpdateState(liveShort);
+        const hasValidCompletedStatus =
+          Boolean(state && VALID_COMPLETED_UPDATE_STATUSES.has(state.status)) &&
+          !(state.status === 'error' && !String(state.error || '').trim());
+        let next;
+        if (hasValidCompletedStatus) {
+          next = Object.assign({}, fallback, state, {
+            phase: 'done',
+            currentVersion: liveShort,
+            cachedCoreHash: currentCoreHash,
+            cachedDaemonBootId: currentDaemonBootId,
+            cachedPatchVersion: PATCH_VERSION
+          });
+        } else {
+          next = Object.assign({}, fallback, {
+            currentVersion: liveShort,
+            cachedCoreHash: currentCoreHash,
+            cachedDaemonBootId: currentDaemonBootId,
+            cachedPatchVersion: PATCH_VERSION
+          });
+        }
+        if (markInterruptedUpdating) {
+          next.interruptedPhase = 'updating';
+          if (state && state.latestVersion && !next.latestVersion) {
+            next.latestVersion = state.latestVersion;
+          }
+        } else {
+          delete next.interruptedPhase;
+        }
+        return next;
+      }
+
+      const initialUpdateState = (() => {
+        const fallback = makeIdleUpdateState('');
+        const cached =
+          window.__ag_settings_update_cache && typeof window.__ag_settings_update_cache === 'object'
+            ? Object.assign({}, window.__ag_settings_update_cache)
+            : null;
+        if (!cached) return fallback;
+        const liveShort = getShortVersionTag().replace(/^v/i, '');
+        if (cached.status === 'applied') {
+          const targetShort = String(cached.currentVersion || cached.latestVersion || '').replace(/^v/i, '');
+          let reloadedToNewBundle = false;
+          if (targetShort && liveShort && targetShort !== liveShort) {
+            reloadedToNewBundle = false;
+          } else {
+            const hasAppliedCoreIdentity = Boolean(
+              (cached.appliedFromCoreHash && currentCoreHash) ||
+              (cached.appliedFromDaemonBootId && currentDaemonBootId)
+            );
+            if (hasAppliedCoreIdentity) {
+              const coreChanged = Boolean(
+                cached.appliedFromCoreHash &&
+                  currentCoreHash &&
+                  cached.appliedFromCoreHash !== currentCoreHash
+              );
+              const daemonRestarted = Boolean(
+                cached.appliedFromDaemonBootId &&
+                  currentDaemonBootId &&
+                  cached.appliedFromDaemonBootId !== currentDaemonBootId
+              );
+              const appliedFromShort = String(cached.appliedFromVersion || '').replace(/^v/i, '');
+              const semverUpgraded = Boolean(appliedFromShort && liveShort && appliedFromShort !== liveShort);
+              reloadedToNewBundle = coreChanged || daemonRestarted || semverUpgraded;
+            } else if (typeof cached.appliedAtBootSeq === 'number' && cached.appliedAtBootSeq > 0) {
+              reloadedToNewBundle = currentBootSeq > cached.appliedAtBootSeq;
+            } else if (cached.appliedFromPatchVersion) {
+              reloadedToNewBundle = cached.appliedFromPatchVersion !== PATCH_VERSION;
+            } else {
+              reloadedToNewBundle = Boolean(targetShort && liveShort === targetShort);
+            }
+          }
+          if (reloadedToNewBundle) {
+            const resolved = Object.assign({}, fallback, {
+              phase: 'done',
+              status: 'up_to_date',
+              currentVersion: liveShort || targetShort,
+              latestVersion: liveShort || targetShort,
+              cachedCoreHash: currentCoreHash,
+              cachedDaemonBootId: currentDaemonBootId,
+              cachedPatchVersion: PATCH_VERSION
+            });
+            window.__ag_settings_update_cache = Object.assign({}, resolved);
+            return resolved;
+          }
+          return cached;
+        }
+
+        const cachedCurrentShort = String(cached.currentVersion || '').replace(/^v/i, '');
+        const latestShort = String(cached.latestVersion || '').replace(/^v/i, '');
+        const hasCoreIdentity = Boolean(
+          (cached.cachedCoreHash && currentCoreHash) ||
+          (cached.cachedDaemonBootId && currentDaemonBootId)
+        );
+        const coreHashMismatch = Boolean(
+          cached.cachedCoreHash && currentCoreHash && cached.cachedCoreHash !== currentCoreHash
+        );
+        const daemonRestarted = Boolean(
+          cached.cachedDaemonBootId &&
+            currentDaemonBootId &&
+            cached.cachedDaemonBootId !== currentDaemonBootId
+        );
+        const legacyPatchVersionMismatch = Boolean(
+          !hasCoreIdentity && cached.cachedPatchVersion && cached.cachedPatchVersion !== PATCH_VERSION
+        );
+        const semverMismatch = Boolean(cachedCurrentShort && liveShort && cachedCurrentShort !== liveShort);
+        const wasUpdating = cached.phase === 'updating' || cached.interruptedPhase === 'updating';
+
+        if (coreHashMismatch || daemonRestarted || semverMismatch || legacyPatchVersionMismatch) {
+          if (wasUpdating && (!latestShort || liveShort === latestShort)) {
+            const resolved = Object.assign({}, fallback, {
+              phase: 'done',
+              status: 'up_to_date',
+              currentVersion: liveShort,
+              latestVersion: liveShort,
+              cachedCoreHash: currentCoreHash,
+              cachedDaemonBootId: currentDaemonBootId,
+              cachedPatchVersion: PATCH_VERSION
+            });
+            window.__ag_settings_update_cache = Object.assign({}, resolved);
+            return resolved;
+          }
+          const reset = Object.assign({}, fallback, {
+            currentVersion: liveShort,
+            cachedCoreHash: currentCoreHash,
+            cachedDaemonBootId: currentDaemonBootId,
+            cachedPatchVersion: PATCH_VERSION
+          });
+          window.__ag_settings_update_cache = Object.assign({}, reset);
+          return reset;
+        }
+
+        if (cached.phase === 'checking' || cached.phase === 'updating') {
+          const sanitized = sanitizeTransientUpdateState(cached);
+          window.__ag_settings_update_cache = Object.assign({}, sanitized);
+          return sanitized;
+        }
+
+        if (cached.status === 'error' && !String(cached.error || '').trim()) {
+          const reset = Object.assign({}, fallback, {
+            currentVersion: liveShort,
+            cachedCoreHash: currentCoreHash,
+            cachedDaemonBootId: currentDaemonBootId,
+            cachedPatchVersion: PATCH_VERSION
+          });
+          window.__ag_settings_update_cache = Object.assign({}, reset);
+          return reset;
+        }
+
+        if (
+          cached.interruptedPhase ||
+          cached.cachedPatchVersion !== PATCH_VERSION ||
+          (currentCoreHash && cached.cachedCoreHash !== currentCoreHash) ||
+          (currentDaemonBootId && cached.cachedDaemonBootId !== currentDaemonBootId)
+        ) {
+          delete cached.interruptedPhase;
+          cached.cachedPatchVersion = PATCH_VERSION;
+          if (currentCoreHash) cached.cachedCoreHash = currentCoreHash;
+          if (currentDaemonBootId) cached.cachedDaemonBootId = currentDaemonBootId;
+          window.__ag_settings_update_cache = Object.assign({}, cached);
+        }
+        return cached;
+      })();
+
       const uiState = {
         config: {
-          locale: bootUserCfg.locale || boot.locale || 'zh-CN',
+          locale: bootUserCfg.locale || boot.locale || 'th-TH',
           telemetryLayout: bootUserCfg.telemetryLayout || boot.telemetryLayout || 'compact',
           telemetryCacheMode: bootUserCfg.telemetryCacheMode || boot.telemetryCacheMode || 'session',
+          quotaStyle: bootUserCfg.quotaStyle || boot.quotaStyle || 'segments',
+          quotaOtherStyle: bootUserCfg.quotaOtherStyle || boot.quotaOtherStyle || 'lines',
+          fonts: normalizeLocalFonts(bootUserCfg.fonts || boot.fonts),
           promptSuggestionModel: bootUserCfg.promptSuggestionModel || 'gemini-3.8-flash-low',
           sshHosts: Array.isArray(bootUserCfg.sshHosts) ? bootUserCfg.sshHosts.slice() : [],
           modules: Object.assign({}, MODULES, bootUserCfg.modules || {})
@@ -174,26 +389,15 @@
           Array.isArray(window.__ag_settings_models_cache) && window.__ag_settings_models_cache.length > 0
             ? window.__ag_settings_models_cache
             : AG_SETTINGS_FALLBACK_FAMILIES,
-        update: (window.__ag_settings_update_cache && Object.assign({}, window.__ag_settings_update_cache)) || {
-          phase: 'idle',
-          status: 'idle',
-          currentVersion: '',
-          latestVersion: '',
-          updateAvailable: false,
-          canSyncMain: false,
-          changedCount: 0,
-          targetRef: 'main',
-          error: ''
-        }
+        installedFonts:
+          window.__ag_settings_fonts_cache && typeof window.__ag_settings_fonts_cache === 'object'
+            ? window.__ag_settings_fonts_cache
+            : { sans: [], mono: [] },
+        update: initialUpdateState
       };
 
-      function getShortVersionTag() {
-        const m = String(PATCH_VERSION || '').match(/^(\d+\.\d+(?:\.\d+)?)/);
-        return m ? 'v' + m[1] : 'v1.2';
-      }
-
       function isZhUi() {
-        return Boolean(uiState.config.modules.i18n) && (uiState.config.locale || 'zh-CN') === 'zh-CN';
+        return Boolean(uiState.config.modules.i18n) && (uiState.config.locale || 'th-TH') === 'zh-CN';
       }
 
       function getStrings() {
@@ -206,19 +410,56 @@
             refreshedBadge: '已刷新',
             githubLabel: 'GitHub',
             feedbackLabel: '反馈',
-            subtitlePrefix: '管理主题配色、中文界面、会话统计与可选增强模块，修改实时同步至 ',
+            subtitlePrefix: '按需组合外观、额度分析、实时状态栏与效率增强，各模块互不绑定，修改实时同步至 ',
             subtitleSuffix: '。',
-            secCore: '核心模块',
+            secAppearance: '外观与语言',
+            secAppearanceHint: '可单独开启',
+            secQuotaAnalytics: '额度与用量分析',
+            secQuotaAnalyticsHint: '独立运行，无需开启状态栏',
+            secLiveTelemetry: '实时状态栏与统计',
+            secLiveTelemetryHintOn: '对话底部状态栏与扩展',
+            secLiveTelemetryHintOff: '开启后可配置密度、面板额度与 SSH',
+            secWorkflow: '效率增强',
+            secWorkflowHint: '默认关闭，按需开启',
             modTheme: 'Codex 昼夜主题',
             modThemeDesc: '浅色纯白与中性炭灰深色配色，随 IDE 外观自动切换',
-            modI18n: '多语言界面本地化',
-            modI18nDesc: '支持 English、简体中文与泰语；未翻译词条保留英文',
-            localeLbl: '界面语言',
-            localeDesc: '选择 Antigravity 界面显示的语言',
+            modI18n: '中文界面汉化',
+            modI18nDesc: '内置 2,000+ 界面与原生右键菜单词条，原地更新不影响交互，关闭即恢复英文',
+            localeLbl: '&#x754C;&#x9762;&#x8BED;&#x8A00;',
+            localeDesc: '&#x9009;&#x62E9; Antigravity &#x754C;&#x9762;&#x663E;&#x793A;&#x7684;&#x8BED;&#x8A00;',
+            modFonts: '自定义字体',
+            modFontsDesc: '独立于主题，按全局或分区指定 UI、对话正文与代码等宽字体',
+            fontsDefaultSummary: '默认字体',
+            fontsExpandBtn: '配置',
+            fontsCollapseBtn: '收起',
             modMetrics: '实时会话状态与用量统计',
             modMetricsDesc: '底部四态状态指示、一/二级明细面板与每轮对话尾部统计',
-            secOptional: '可选增强',
-            secOptionalHint: '默认关闭，按需开启',
+            modQuota: '模型额度（状态栏面板）',
+            modQuotaDesc: '在会话统计面板底部显示当前模型池的 5h / 7d 剩余额度',
+            quotaSidebarLbl: '模型额度（侧边栏）',
+            quotaSidebarDescWithAnalytics: '在「系统设置」上方常驻显示额度，单击直接打开用量与分析；侧栏折叠时自动隐藏',
+            quotaSidebarDescSolo: '在「系统设置」上方常驻显示当前与其他模型池额度，单击刷新；侧栏折叠时自动隐藏',
+            modAnalytics: '用量与分析',
+            modAnalyticsDesc: '在设置页查看双池配额、趋势图、活跃热力图与逐次请求日志',
+            openAnalyticsBtn: '打开 ↗',
+            modActivityView: '侧栏活动视图（Activity View）',
+            modActivityViewDesc: '在顶部栏增加活动视图按钮与 ⌥⌘U / Ctrl+Alt+U 快捷键，支持优先/日期分组、两行最新回复预览与筛选',
+            quotaStyleLbl: '当前模型池',
+            quotaStyleHint: '正在使用的池子，显示具体数值与重置时间',
+            quotaOtherLbl: '其他模型池',
+            quotaOtherHint: '可与当前池样式自由组合，也可不显示',
+            qOtherLines: '标签细线',
+            qOtherText: '纯文字',
+            qOtherSegments: '迷你分段',
+            qOtherRings: '迷你环',
+            qOtherRows: '两行',
+            qOtherHidden: '不显示',
+            qStyleSegments: '分段格',
+            qStyleBar: '细线',
+            qStyleRings: '双环',
+            qStyleGauge: '仪表',
+            qStyleDots: '点阵',
+            qStyleCompact: '紧凑',
             modSuggest: '输入框下一句预测',
             modSuggestDescPre: '回复结束后预测下一句指令，按 ',
             modSuggestDescMid: ' 或 ',
@@ -240,15 +481,28 @@
             addHostBtn: '+ 添加主机',
             addHostPlaceholder: '如 node032',
             addHostOk: '添加',
-            secTelemetry: '状态栏偏好',
             layoutLbl: '底部状态栏密度',
-            layoutDesc: '紧凑模式居中嵌在工具栏内；详细模式展开为底部居中独立行，补充 TTFT 与本步输出',
+            layoutDesc: '紧凑模式展示速度、上下文与缓存；详细模式补充 TTFT 与本步输出',
             layoutCompact: '紧凑',
             layoutDetailed: '详细',
             cacheLbl: '缓存命中率口径',
             cacheDesc: '选择状态栏展示整个会话的累计命中率，或最近单步命中率',
             cacheSession: '会话累计',
             cacheStep: '单步',
+            fontsResetBtn: '恢复默认',
+            fontsModeLbl: '自定义字体范围',
+            fontsModeDesc: '按全局或分别指定 UI 界面、对话信息与代码字体',
+            fontsModeGlobal: '全局',
+            fontsModeSplit: '分区（UI / 信息 / 代码）',
+            fontGlobalLbl: '全局正文字体',
+            fontGlobalDesc: '作用于界面控件与对话正文，保留代码等宽字体',
+            fontUiLbl: 'UI 界面字体',
+            fontUiDesc: '侧边栏、按钮、菜单与设置面板',
+            fontChatLbl: '对话信息字体',
+            fontChatDesc: 'AI 回复正文、用户气泡与输入框',
+            fontCodeLbl: '代码与等宽字体',
+            fontCodeDesc: '代码块、行内代码、代码审查、编辑器与等宽数值',
+            fontCodexDefault: uiState.config.modules.theme !== false ? '跟随 Codex 主题' : '跟随 IDE 默认',
             secUpdate: '版本与更新',
             updTitle: '插件版本',
             updDescIdle: '从 GitHub 仓库检查新版本并直接更新，保留 user/ 个人配置',
@@ -282,19 +536,56 @@
           refreshedBadge: 'Refreshed',
           githubLabel: 'GitHub',
           feedbackLabel: 'Feedback',
-          subtitlePrefix: 'Manage theme colors, localization, live telemetry, and opt-in modules. Changes sync directly to ',
+          subtitlePrefix: 'Mix and match appearance, quota analytics, live telemetry, and workflow tools independently. Syncs live to ',
           subtitleSuffix: '.',
-          secCore: 'Core Modules',
+          secAppearance: 'Appearance & Language',
+          secAppearanceHint: 'Enable individually',
+          secQuotaAnalytics: 'Quota & Usage Analytics',
+          secQuotaAnalyticsHint: 'Standalone · No status bar needed',
+          secLiveTelemetry: 'Live Status & Telemetry',
+          secLiveTelemetryHintOn: 'Chat footer status bar & extensions',
+          secLiveTelemetryHintOff: 'Enable to configure layout, panel quota & SSH',
+          secWorkflow: 'Workflow & Productivity',
+          secWorkflowHint: 'Off by default · Opt-in',
           modTheme: 'Codex Light & Dark Theme',
           modThemeDesc: 'Pure white light and charcoal dark palettes that follow IDE appearance automatically',
-          modI18n: 'Interface Localization',
-          modI18nDesc: 'Choose English, Simplified Chinese, or Thai; untranslated strings stay in English',
+          modI18n: 'Chinese UI Localization',
+          modI18nDesc: '2,000+ built-in UI & native context menu entries applied in place; disable to restore English immediately',
           localeLbl: 'Interface language',
           localeDesc: 'Choose the language used by the Antigravity interface',
+          modFonts: 'Custom Typography',
+          modFontsDesc: 'Independent of theme; override UI, chat messages, and monospace code fonts globally or per area',
+          fontsDefaultSummary: 'Default',
+          fontsExpandBtn: 'Configure',
+          fontsCollapseBtn: 'Done',
           modMetrics: 'Live Session Status & Telemetry',
           modMetricsDesc: 'Bottom 4-state status indicator, expandable L1/L2 panels, and per-turn footer stats',
-          secOptional: 'Optional Enhancements',
-          secOptionalHint: 'Off by default, opt-in',
+          modQuota: 'Model Quota (Panel)',
+          modQuotaDesc: 'Shows 5h / 7d remaining quota of the active pool at the bottom of the session stats panel',
+          quotaSidebarLbl: 'Model Quota (Sidebar)',
+          quotaSidebarDescWithAnalytics: 'Pins a quota block above Settings; click to open Usage & Analytics directly; hidden when collapsed',
+          quotaSidebarDescSolo: 'Pins a quota block above Settings showing active and other pools; click to refresh; hidden when collapsed',
+          modAnalytics: 'Usage & Analytics',
+          modAnalyticsDesc: 'Inspect dual-pool quotas, usage trends, heatmaps, and per-request trace logs in Settings',
+          openAnalyticsBtn: 'Open ↗',
+          modActivityView: 'Sidebar Activity View',
+          modActivityViewDesc: 'Adds the Activity view toggle button and ⌥⌘U / Ctrl+Alt+U shortcut with Priority & daily grouping, 2-line previews, and filters',
+          quotaStyleLbl: 'Active Pool',
+          quotaStyleHint: 'The pool in use, with exact values and reset time',
+          quotaOtherLbl: 'Other Pools',
+          quotaOtherHint: 'Mix freely with the active style, or hide',
+          qOtherLines: 'Lines',
+          qOtherText: 'Text',
+          qOtherSegments: 'Mini Segments',
+          qOtherRings: 'Mini Rings',
+          qOtherRows: 'Rows',
+          qOtherHidden: 'Hidden',
+          qStyleSegments: 'Segments',
+          qStyleBar: 'Bar',
+          qStyleRings: 'Rings',
+          qStyleGauge: 'Gauge',
+          qStyleDots: 'Dots',
+          qStyleCompact: 'Compact',
           modSuggest: 'Prompt Suggestions',
           modSuggestDescPre: 'Predicts the next prompt after each turn; press ',
           modSuggestDescMid: ' or ',
@@ -316,15 +607,28 @@
           addHostBtn: '+ Add host',
           addHostPlaceholder: 'e.g. node032',
           addHostOk: 'Add',
-          secTelemetry: 'Status Bar Preferences',
           layoutLbl: 'Status Bar Density',
-          layoutDesc: 'Compact sits centered inline; Detailed expands to a centered bottom row with TTFT and step output',
+          layoutDesc: 'Compact shows speed, context & cache; Detailed adds TTFT and step output',
           layoutCompact: 'Compact',
           layoutDetailed: 'Detailed',
           cacheLbl: 'Cache Hit Rate Scope',
           cacheDesc: 'Display cumulative session cache hit rate or last-step hit rate',
           cacheSession: 'Session',
           cacheStep: 'Step',
+          fontsResetBtn: 'Reset defaults',
+          fontsModeLbl: 'Custom Font Scope',
+          fontsModeDesc: 'Apply one font globally or customize UI, Chat, and Code separately',
+          fontsModeGlobal: 'Global',
+          fontsModeSplit: 'Split (UI / Chat / Code)',
+          fontGlobalLbl: 'Global Font',
+          fontGlobalDesc: 'Applies to UI chrome and chat messages while keeping code monospace',
+          fontUiLbl: 'UI Font',
+          fontUiDesc: 'Sidebar, buttons, menus, and settings panel',
+          fontChatLbl: 'Chat Message Font',
+          fontChatDesc: 'Assistant replies, user bubbles, and composer',
+          fontCodeLbl: 'Code & Monospace Font',
+          fontCodeDesc: 'Code blocks, inline code, code review, editors, and monospace metrics',
+          fontCodexDefault: uiState.config.modules.theme !== false ? 'Follow Codex Theme' : 'IDE Default',
           secUpdate: 'Updates',
           updTitle: 'Plugin Version',
           updDescIdle: 'Check GitHub for updates and apply directly; user/ config is preserved',
@@ -382,6 +686,7 @@
 
       function callDaemonBinding(bindingName, payloadObj, timeoutMs = 15000) {
         return new Promise((resolve) => {
+          if (disposed) return resolve(null);
           const fn = window[bindingName];
           if (typeof fn !== 'function') return resolve(null);
           reqSeq += 1;
@@ -390,9 +695,12 @@
             pendingReqs.delete(reqId);
             resolve(null);
           }, timeoutMs);
-          pendingReqs.set(reqId, (res) => {
-            clearTimeout(timer);
-            resolve(res);
+          pendingReqs.set(reqId, {
+            timer,
+            resolve: (res) => {
+              clearTimeout(timer);
+              resolve(res);
+            }
           });
           try {
             fn(JSON.stringify(Object.assign({ reqId }, payloadObj || {})));
@@ -406,10 +714,10 @@
 
       window.__ag_on_settings_state = (reqId, payload) => {
         if (disposed) return;
-        const cb = pendingReqs.get(reqId);
-        if (cb) {
+        const entry = pendingReqs.get(reqId);
+        if (entry) {
           pendingReqs.delete(reqId);
-          cb(payload);
+          entry.resolve(payload);
         }
       };
 
@@ -417,9 +725,12 @@
         if (!res || !res.ok) return;
         if (res.config) {
           uiState.config = {
-            locale: res.config.locale || uiState.config.locale || 'zh-CN',
+            locale: res.config.locale || uiState.config.locale || 'th-TH',
             telemetryLayout: res.config.telemetryLayout || uiState.config.telemetryLayout,
             telemetryCacheMode: res.config.telemetryCacheMode || uiState.config.telemetryCacheMode,
+            quotaStyle: res.config.quotaStyle || uiState.config.quotaStyle,
+            quotaOtherStyle: res.config.quotaOtherStyle || uiState.config.quotaOtherStyle,
+            fonts: res.config.fonts ? normalizeLocalFonts(res.config.fonts) : uiState.config.fonts,
             promptSuggestionModel: res.config.promptSuggestionModel || uiState.config.promptSuggestionModel,
             sshHosts: Array.isArray(res.config.sshHosts) ? res.config.sshHosts.slice() : uiState.config.sshHosts,
             modules: Object.assign({}, uiState.config.modules, res.config.modules || {})
@@ -432,6 +743,13 @@
         if (res.modelsInfo && Array.isArray(res.modelsInfo.families) && res.modelsInfo.families.length > 0) {
           uiState.families = res.modelsInfo.families;
           window.__ag_settings_models_cache = res.modelsInfo.families;
+        }
+        if (res.installedFonts && typeof res.installedFonts === 'object') {
+          uiState.installedFonts = {
+            sans: Array.isArray(res.installedFonts.sans) ? res.installedFonts.sans.slice() : [],
+            mono: Array.isArray(res.installedFonts.mono) ? res.installedFonts.mono.slice() : []
+          };
+          window.__ag_settings_fonts_cache = uiState.installedFonts;
         }
         if (flashSaved) {
           window.__ag_settings_saved_label = flashSaved === 'refreshed' ? 'refreshed' : 'saved';
@@ -455,6 +773,7 @@
           updateRefreshSpin();
         }
         const res = await callDaemonBinding('__agGetSettingsState', { includeModels, refreshModels, forceReload });
+        if (disposed) return;
         if (forceReload) {
           refreshingAll = false;
           updateRefreshSpin();
@@ -463,14 +782,42 @@
           refreshingModels = false;
           updateRefreshSpin();
         }
-        if (!disposed && res) {
+        if (res) {
           applyRemoteState(res, forceReload ? 'refreshed' : false);
         }
       }
 
+      function armApplyTimeout(delayMs = APPLY_RELOAD_TIMEOUT_MS) {
+        if (applyTimeoutTimer) clearTimeout(applyTimeoutTimer);
+        applyTimeoutTimer = setTimeout(() => {
+          applyTimeoutTimer = null;
+          if (disposed || uiState.update.status !== 'applied') return;
+          uiState.update = Object.assign({}, uiState.update, {
+            phase: 'done',
+            status: 'error',
+            error: isZhUi()
+              ? '文件已更新，但后台服务热重载超时；请在终端运行 node ~/.gemini/antigravity/codex-theme/install.mjs install 完成重启'
+              : 'Files updated, but daemon hot-reload timed out; run node ~/.gemini/antigravity/codex-theme/install.mjs install',
+            cachedCoreHash: currentCoreHash,
+            cachedDaemonBootId: currentDaemonBootId,
+            cachedPatchVersion: PATCH_VERSION
+          });
+          window.__ag_settings_update_cache = Object.assign({}, uiState.update);
+          renderPane();
+        }, Math.max(0, Number(delayMs) || 0));
+      }
+
       async function checkPluginUpdate() {
         if (uiState.update.phase === 'checking' || uiState.update.phase === 'updating') return;
-        uiState.update = Object.assign({}, uiState.update, { phase: 'checking', error: '' });
+        uiState.update = Object.assign({}, uiState.update, {
+          phase: 'checking',
+          status: uiState.update.status === 'error' ? 'idle' : uiState.update.status,
+          error: '',
+          cachedCoreHash: currentCoreHash,
+          cachedDaemonBootId: currentDaemonBootId,
+          cachedPatchVersion: PATCH_VERSION
+        });
+        delete uiState.update.interruptedPhase;
         window.__ag_settings_update_cache = Object.assign({}, uiState.update);
         renderPane();
 
@@ -482,7 +829,10 @@
             status: 'error',
             updateAvailable: false,
             canSyncMain: false,
-            error: (res && res.error) || 'Network error'
+            error: (res && res.error) || 'Network error',
+            cachedCoreHash: currentCoreHash,
+            cachedDaemonBootId: currentDaemonBootId,
+            cachedPatchVersion: PATCH_VERSION
           });
         } else {
           uiState.update = {
@@ -494,7 +844,10 @@
             canSyncMain: Boolean(res.canSyncMain),
             changedCount: Number(res.changedCount || 0),
             targetRef: res.targetRef || 'main',
-            error: ''
+            error: '',
+            cachedCoreHash: currentCoreHash,
+            cachedDaemonBootId: currentDaemonBootId,
+            cachedPatchVersion: PATCH_VERSION
           };
         }
         window.__ag_settings_update_cache = Object.assign({}, uiState.update);
@@ -504,7 +857,14 @@
       async function applyPluginUpdateAction() {
         if (uiState.update.phase === 'updating' || uiState.update.phase === 'checking') return;
         const ref = uiState.update.targetRef || 'main';
-        uiState.update = Object.assign({}, uiState.update, { phase: 'updating', error: '' });
+        uiState.update = Object.assign({}, uiState.update, {
+          phase: 'updating',
+          error: '',
+          cachedCoreHash: currentCoreHash,
+          cachedDaemonBootId: currentDaemonBootId,
+          cachedPatchVersion: PATCH_VERSION
+        });
+        delete uiState.update.interruptedPhase;
         window.__ag_settings_update_cache = Object.assign({}, uiState.update);
         const paneEl = document.getElementById('ag-settings-pane');
         if (paneEl) window.__ag_settings_scroll_top = paneEl.scrollTop;
@@ -516,14 +876,27 @@
           uiState.update = Object.assign({}, uiState.update, {
             phase: 'done',
             status: 'error',
-            error: (res && res.error) || 'Update failed'
+            error: (res && res.error) || 'Update failed',
+            cachedCoreHash: currentCoreHash,
+            cachedDaemonBootId: currentDaemonBootId,
+            cachedPatchVersion: PATCH_VERSION
           });
         } else {
+          const appliedFromVersion = getShortVersionTag().replace(/^v/i, '');
           uiState.update = {
             phase: 'applied',
             status: 'applied',
             currentVersion: res.version || uiState.update.latestVersion,
             latestVersion: res.version || uiState.update.latestVersion,
+            appliedFromVersion,
+            appliedFromCoreHash: currentCoreHash,
+            appliedFromDaemonBootId: currentDaemonBootId,
+            appliedFromPatchVersion: PATCH_VERSION,
+            appliedAtBootSeq: currentBootSeq,
+            appliedAt: Date.now(),
+            cachedCoreHash: currentCoreHash,
+            cachedDaemonBootId: currentDaemonBootId,
+            cachedPatchVersion: PATCH_VERSION,
             updateAvailable: false,
             canSyncMain: false,
             changedCount: 0,
@@ -532,6 +905,7 @@
           };
           window.__ag_settings_saved_label = 'refreshed';
           window.__ag_settings_saved_until = Date.now() + 3000;
+          armApplyTimeout(APPLY_RELOAD_TIMEOUT_MS);
         }
         window.__ag_settings_update_cache = Object.assign({}, uiState.update);
         renderPane();
@@ -550,6 +924,24 @@
         if (patch.locale) uiState.config.locale = patch.locale;
         if (patch.telemetryLayout) uiState.config.telemetryLayout = patch.telemetryLayout;
         if (patch.telemetryCacheMode) uiState.config.telemetryCacheMode = patch.telemetryCacheMode;
+        if (patch.quotaStyle) {
+          uiState.config.quotaStyle = patch.quotaStyle;
+          if (typeof window.__ag_set_quota_style === 'function') {
+            try { window.__ag_set_quota_style(patch.quotaStyle); } catch {}
+          }
+        }
+        if (patch.quotaOtherStyle) {
+          uiState.config.quotaOtherStyle = patch.quotaOtherStyle;
+          if (typeof window.__ag_set_quota_other_style === 'function') {
+            try { window.__ag_set_quota_other_style(patch.quotaOtherStyle); } catch {}
+          }
+        }
+        if (patch.fonts && typeof patch.fonts === 'object') {
+          uiState.config.fonts = normalizeLocalFonts(Object.assign({}, uiState.config.fonts, patch.fonts));
+          if (typeof window.__ag_apply_user_fonts === 'function') {
+            try { window.__ag_apply_user_fonts(uiState.config.fonts); } catch {}
+          }
+        }
         if (patch.promptSuggestionModel) {
           uiState.config.promptSuggestionModel = patch.promptSuggestionModel;
           if (uiState.config.modules.promptSuggestions && uiState.agyStatus.available) {
@@ -1054,6 +1446,294 @@
         }
       }
 
+      let activeFontSlot = '';
+      let activeFontTrigger = null;
+      let cachedDetectedFonts = null;
+
+      function detectAvailableFonts() {
+        if (cachedDetectedFonts) return cachedDetectedFonts;
+        const bundled = new Set();
+        try {
+          if (document.fonts && typeof document.fonts[Symbol.iterator] === 'function') {
+            for (const f of document.fonts) {
+              if (f && f.family) bundled.add(String(f.family).replace(/^["']|["']$/g, '').trim());
+            }
+          }
+        } catch {}
+
+        let hasFont = () => false;
+        try {
+          const canvas = document.createElement('canvas');
+          const ctx = canvas && canvas.getContext ? canvas.getContext('2d') : null;
+          if (ctx) {
+            const sample = 'mmmmmmmmmmlli中文测试12345';
+            const measure = (font) => {
+              ctx.font = '72px ' + font;
+              return ctx.measureText(sample).width;
+            };
+            const baseMono = measure('monospace');
+            const baseSans = measure('sans-serif');
+            const baseSerif = measure('serif');
+            hasFont = (name) => {
+              if (bundled.has(name)) return true;
+              const q = JSON.stringify(name);
+              return (
+                measure(q + ',monospace') !== baseMono ||
+                measure(q + ',sans-serif') !== baseSans ||
+                measure(q + ',serif') !== baseSerif
+              );
+            };
+          }
+        } catch {}
+
+        const sansCandidates = [
+          'Inter',
+          'Google Sans',
+          'PingFang SC',
+          'Hiragino Sans GB',
+          'Microsoft YaHei UI',
+          'Microsoft YaHei',
+          'Segoe UI',
+          'LXGW WenKai',
+          'LXGW WenKai Screen',
+          'HarmonyOS Sans SC',
+          'MiSans',
+          'OPPO Sans',
+          'Alibaba PuHuiTi 3.0',
+          'Noto Sans SC',
+          'Noto Sans CJK SC',
+          'Source Han Sans SC',
+          'Sarasa Gothic SC',
+          'Songti SC',
+          'Noto Serif SC',
+          'Kaiti SC',
+          'Heiti SC',
+          'Helvetica Neue',
+          'Georgia'
+        ];
+        const monoCandidates = [
+          'Google Sans Code',
+          'SF Mono',
+          'JetBrains Mono',
+          'Fira Code',
+          'Maple Mono',
+          'Maple Mono NF CN',
+          'Monaspace Neon',
+          'Cascadia Code',
+          'Cascadia Mono',
+          'Iosevka',
+          'SFMono-Regular',
+          'Menlo',
+          'Monaco',
+          'Consolas',
+          'Source Code Pro',
+          'IBM Plex Mono',
+          'Roboto Mono',
+          'Sarasa Mono SC',
+          'Ubuntu Mono',
+          'Hack',
+          'MesloLGS NF',
+          'DejaVu Sans Mono'
+        ];
+
+        const sans = sansCandidates.filter(hasFont);
+        const mono = monoCandidates.filter(hasFont);
+        cachedDetectedFonts = {
+          sans: sans.length > 0 ? sans : ['Inter', 'Google Sans'],
+          mono: mono.length > 0 ? mono : ['Google Sans Code', 'Menlo', 'Consolas']
+        };
+        return cachedDetectedFonts;
+      }
+
+      function positionFontMenuInModal(menu, anchorEl) {
+        if (!menu || !anchorEl) return;
+        menu.setAttribute('data-js-pos', '1');
+        const ar = anchorEl.getBoundingClientRect();
+        const vw = window.innerWidth || 1280;
+        const vh = window.innerHeight || 800;
+        const boundsEl =
+          activeDlg ||
+          (anchorEl.closest && anchorEl.closest('.settings-modal-container, [role="dialog"]')) ||
+          document.getElementById('ag-settings-pane');
+        const br = boundsEl ? boundsEl.getBoundingClientRect() : { top: 0, bottom: vh, left: 0, right: vw };
+        const pad = 10;
+        const minTop = Math.max(12, br.top + pad);
+        const maxBottom = Math.min(vh - 12, br.bottom - pad);
+        const minLeft = Math.max(12, br.left + pad);
+        const maxRight = Math.min(vw - 12, br.right - pad);
+
+        menu.style.maxHeight = '';
+        const ow = menu.offsetWidth || 228;
+        const naturalH = Math.max(44, Math.min(248, (menu.scrollHeight || 180) + 4));
+        const spaceBelow = Math.max(0, maxBottom - (ar.bottom + 6));
+        const spaceAbove = Math.max(0, ar.top - 6 - minTop);
+
+        const openAbove = spaceBelow < naturalH && spaceAbove > spaceBelow;
+        const availH = openAbove ? spaceAbove : spaceBelow;
+        const maxH = Math.max(88, Math.min(248, availH));
+        menu.style.maxHeight = Math.floor(maxH) + 'px';
+
+        const actualH = Math.min(menu.offsetHeight || naturalH, maxH);
+        let top = openAbove ? ar.top - actualH - 6 : ar.bottom + 6;
+        if (top + actualH > maxBottom) top = maxBottom - actualH;
+        if (top < minTop) top = minTop;
+
+        let left = ar.right - ow;
+        if (left + ow > maxRight) left = maxRight - ow;
+        if (left < minLeft) left = minLeft;
+
+        menu.style.left = Math.round(left) + 'px';
+        menu.style.top = Math.round(top) + 'px';
+      }
+
+      function hideFontMenu({ restoreFocus = false, fromPointer = false } = {}) {
+        const menu = document.getElementById('ag-settings-font-menu');
+        if (menu) {
+          if (SUPPORTS_POPOVER) {
+            try {
+              if (menu.matches(':popover-open')) menu.hidePopover();
+            } catch {}
+          } else {
+            menu.hidden = true;
+          }
+        }
+        if (activeFontTrigger) {
+          activeFontTrigger.setAttribute('aria-expanded', 'false');
+          if (restoreFocus) {
+            try {
+              activeFontTrigger.focus({ focusVisible: !fromPointer });
+            } catch {
+              try { activeFontTrigger.focus(); } catch {}
+            }
+          }
+        }
+        activeFontSlot = '';
+        activeFontTrigger = null;
+      }
+
+      function ensureFontMenu() {
+        let menu = document.getElementById('ag-settings-font-menu');
+        if (menu) return menu;
+
+        menu = document.createElement('div');
+        menu.id = 'ag-settings-font-menu';
+        menu.setAttribute('data-js-pos', '1');
+        if (SUPPORTS_POPOVER) {
+          menu.setAttribute('popover', 'auto');
+        } else {
+          menu.hidden = true;
+        }
+        menu.innerHTML = '<div class="ag-s-menu-list" role="menu"></div>';
+        document.body.appendChild(menu);
+
+        menu.addEventListener('toggle', (ev) => {
+          if (ev.newState !== 'open') {
+            if (activeFontTrigger) activeFontTrigger.setAttribute('aria-expanded', 'false');
+            activeFontSlot = '';
+            activeFontTrigger = null;
+          }
+        });
+
+        menu.addEventListener('click', (ev) => {
+          const row = ev.target && ev.target.closest ? ev.target.closest('[data-pick-font]') : null;
+          if (!row || !activeFontSlot) return;
+          const slot = activeFontSlot;
+          const val = row.getAttribute('data-pick-font') || '';
+          hideFontMenu({ restoreFocus: true, fromPointer: ev.detail !== 0 });
+          if ((uiState.config.fonts[slot] || '') !== val) {
+            commitPatch({ fonts: { [slot]: val } });
+          }
+        });
+
+        return menu;
+      }
+
+      function toggleFontMenu(slot, triggerBtn, fromKeyboard) {
+        const menu = ensureFontMenu();
+        if (isPopoverOpen(menu) && activeFontSlot === slot) {
+          hideFontMenu({ restoreFocus: fromKeyboard, fromPointer: !fromKeyboard });
+          return;
+        }
+        hideModelMenus({ restoreFocus: false });
+        if (activeFontTrigger && activeFontTrigger !== triggerBtn) {
+          activeFontTrigger.setAttribute('aria-expanded', 'false');
+        }
+
+        activeFontSlot = slot;
+        activeFontTrigger = triggerBtn;
+
+        const s = getStrings();
+        const curVal = (uiState.config.fonts && uiState.config.fonts[slot]) || '';
+        const detected = detectAvailableFonts();
+        const scanned = uiState.installedFonts || { sans: [], mono: [] };
+        const isMono = slot === 'code';
+        const items = [{ value: '', label: s.fontCodexDefault, preview: '' }];
+        const seen = new Set(['']);
+
+        const mergedList = (isMono ? detected.mono : detected.sans).concat(
+          isMono ? scanned.mono || [] : scanned.sans || []
+        );
+        for (let i = 0; i < mergedList.length; i++) {
+          const name = mergedList[i];
+          if (!name) continue;
+          const key = name.toLowerCase();
+          if (seen.has(key)) continue;
+          seen.add(key);
+          items.push({ value: name, label: name, preview: name });
+        }
+        if (curVal && !seen.has(curVal.toLowerCase())) {
+          items.splice(1, 0, { value: curVal, label: curVal, preview: curVal });
+        }
+
+        const listEl = menu.querySelector('.ag-s-menu-list');
+        if (listEl) {
+          listEl.innerHTML = items
+            .map((it) => {
+              const isSel = curVal.toLowerCase() === it.value.toLowerCase();
+              const prevStack =
+                it.preview && typeof buildFontStack === 'function'
+                  ? buildFontStack(it.preview, isMono ? 'mono' : 'sans')
+                  : '';
+              return (
+                '<button type="button" class="ag-s-menu-row" role="menuitemradio" aria-checked="' +
+                (isSel ? 'true' : 'false') +
+                '" data-selected="' +
+                (isSel ? 'true' : 'false') +
+                '" data-pick-font="' +
+                escHtml(it.value) +
+                '">' +
+                '<span class="ag-s-menu-row-name"' +
+                (prevStack ? ' style="font-family:' + escHtml(prevStack) + ' !important"' : '') +
+                '>' +
+                escHtml(it.label) +
+                '</span>' +
+                '<span class="ag-s-menu-row-right" aria-hidden="true">' +
+                (isSel
+                  ? '<svg class="ag-s-menu-row-check" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-6.5"/></svg>'
+                  : '') +
+                '</span>' +
+                '</button>'
+              );
+            })
+            .join('');
+        }
+
+        if (SUPPORTS_POPOVER) {
+          try {
+            menu.showPopover();
+          } catch {}
+        } else {
+          menu.hidden = false;
+        }
+        positionFontMenuInModal(menu, triggerBtn);
+        triggerBtn.setAttribute('aria-expanded', 'true');
+
+        if (fromKeyboard && listEl) {
+          const target = listEl.querySelector('button[aria-checked="true"]') || listEl.querySelector('button');
+          if (target) target.focus();
+        }
+      }
+
       function renderPane() {
         const navBtn = document.getElementById('ag-settings-nav-btn');
         const s = getStrings();
@@ -1069,8 +1749,187 @@
 
         const cfg = uiState.config;
         const mods = cfg.modules || {};
+        const metricsOn = mods.metrics !== false;
+        const quotaOn = mods.quota !== false;
+        const analyticsOn = Boolean(mods.usageAnalytics);
+        const curQuotaStyle = ['segments', 'bar', 'rings', 'gauge', 'dots', 'compact'].includes(cfg.quotaStyle)
+          ? cfg.quotaStyle
+          : 'segments';
         const psOn = Boolean(mods.promptSuggestions);
         const sshOn = Boolean(mods.sshRemote);
+        const fontsOpen = Boolean(window.__ag_settings_fonts_open);
+
+        const quotaStyleCardsHtml = [
+          {
+            id: 'segments',
+            label: s.qStyleSegments,
+            svg:
+              '<svg width="42" height="16" viewBox="0 0 42 16" fill="none" aria-hidden="true">' +
+              '<rect x="1" y="3" width="6.5" height="2.6" rx="1.3" fill="currentColor"/>' +
+              '<rect x="9.3" y="3" width="6.5" height="2.6" rx="1.3" fill="currentColor"/>' +
+              '<rect x="17.6" y="3" width="6.5" height="2.6" rx="1.3" fill="currentColor"/>' +
+              '<rect x="25.9" y="3" width="6.5" height="2.6" rx="1.3" fill="currentColor"/>' +
+              '<rect x="34.2" y="3" width="6.5" height="2.6" rx="1.3" fill="currentColor" opacity="0.22"/>' +
+              '<rect x="1" y="10" width="6.5" height="2.6" rx="1.3" fill="currentColor"/>' +
+              '<rect x="9.3" y="10" width="6.5" height="2.6" rx="1.3" fill="currentColor"/>' +
+              '<rect x="17.6" y="10" width="6.5" height="2.6" rx="1.3" fill="currentColor" opacity="0.22"/>' +
+              '<rect x="25.9" y="10" width="6.5" height="2.6" rx="1.3" fill="currentColor" opacity="0.22"/>' +
+              '<rect x="34.2" y="10" width="6.5" height="2.6" rx="1.3" fill="currentColor" opacity="0.22"/>' +
+              '</svg>'
+          },
+          {
+            id: 'bar',
+            label: s.qStyleBar,
+            svg:
+              '<svg width="42" height="16" viewBox="0 0 42 16" fill="none" aria-hidden="true">' +
+              '<rect x="1" y="3" width="40" height="2.6" rx="1.3" fill="currentColor" opacity="0.2"/>' +
+              '<rect x="1" y="3" width="32" height="2.6" rx="1.3" fill="currentColor"/>' +
+              '<rect x="1" y="10" width="40" height="2.6" rx="1.3" fill="currentColor" opacity="0.2"/>' +
+              '<rect x="1" y="10" width="18" height="2.6" rx="1.3" fill="currentColor"/>' +
+              '</svg>'
+          },
+          {
+            id: 'rings',
+            label: s.qStyleRings,
+            svg:
+              '<svg width="42" height="18" viewBox="0 0 42 18" fill="none" aria-hidden="true">' +
+              '<circle cx="12" cy="9" r="6" stroke="currentColor" stroke-opacity="0.2" stroke-width="2.2"/>' +
+              '<circle cx="12" cy="9" r="6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="29 38" transform="rotate(-90 12 9)"/>' +
+              '<circle cx="30" cy="9" r="6" stroke="currentColor" stroke-opacity="0.2" stroke-width="2.2"/>' +
+              '<circle cx="30" cy="9" r="6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="18 38" transform="rotate(-90 30 9)"/>' +
+              '</svg>'
+          },
+          {
+            id: 'gauge',
+            label: s.qStyleGauge,
+            svg:
+              '<svg width="42" height="18" viewBox="0 0 42 18" fill="none" aria-hidden="true">' +
+              '<path d="M3 14 A7.5 7.5 0 0 1 18 14" stroke="currentColor" stroke-opacity="0.2" stroke-width="2.3" stroke-linecap="round"/>' +
+              '<path d="M3 14 A7.5 7.5 0 0 1 18 14" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-dasharray="19 24"/>' +
+              '<path d="M24 14 A7.5 7.5 0 0 1 39 14" stroke="currentColor" stroke-opacity="0.2" stroke-width="2.3" stroke-linecap="round"/>' +
+              '<path d="M24 14 A7.5 7.5 0 0 1 39 14" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-dasharray="11 24"/>' +
+              '</svg>'
+          },
+          {
+            id: 'dots',
+            label: s.qStyleDots,
+            svg:
+              '<svg width="42" height="16" viewBox="0 0 42 16" fill="none" aria-hidden="true">' +
+              '<circle cx="4" cy="4.5" r="2" fill="currentColor"/><circle cx="11" cy="4.5" r="2" fill="currentColor"/><circle cx="18" cy="4.5" r="2" fill="currentColor"/><circle cx="25" cy="4.5" r="2" fill="currentColor"/><circle cx="32" cy="4.5" r="2" fill="currentColor" opacity="0.45"/><circle cx="39" cy="4.5" r="2" fill="currentColor" opacity="0.2"/>' +
+              '<circle cx="4" cy="11.5" r="2" fill="currentColor"/><circle cx="11" cy="11.5" r="2" fill="currentColor"/><circle cx="18" cy="11.5" r="2" fill="currentColor"/><circle cx="25" cy="11.5" r="2" fill="currentColor" opacity="0.2"/><circle cx="32" cy="11.5" r="2" fill="currentColor" opacity="0.2"/><circle cx="39" cy="11.5" r="2" fill="currentColor" opacity="0.2"/>' +
+              '</svg>'
+          },
+          {
+            id: 'compact',
+            label: s.qStyleCompact,
+            svg:
+              '<svg width="42" height="16" viewBox="0 0 42 16" fill="none" aria-hidden="true">' +
+              '<rect x="2" y="4" width="2.4" height="8" rx="0.8" fill="currentColor"/>' +
+              '<rect x="5.8" y="4" width="2.4" height="8" rx="0.8" fill="currentColor"/>' +
+              '<rect x="9.6" y="4" width="2.4" height="8" rx="0.8" fill="currentColor"/>' +
+              '<rect x="13.4" y="4" width="2.4" height="8" rx="0.8" fill="currentColor" opacity="0.22"/>' +
+              '<rect x="20.5" y="3.5" width="1" height="9" fill="currentColor" opacity="0.22"/>' +
+              '<rect x="26" y="4" width="2.4" height="8" rx="0.8" fill="currentColor"/>' +
+              '<rect x="29.8" y="4" width="2.4" height="8" rx="0.8" fill="currentColor"/>' +
+              '<rect x="33.6" y="4" width="2.4" height="8" rx="0.8" fill="currentColor" opacity="0.22"/>' +
+              '<rect x="37.4" y="4" width="2.4" height="8" rx="0.8" fill="currentColor" opacity="0.22"/>' +
+              '</svg>'
+          }
+        ]
+          .map(
+            (opt) =>
+              '<button type="button" class="ag-s-qstyle-card" data-quota-style="' +
+              opt.id +
+              '" aria-pressed="' +
+              (curQuotaStyle === opt.id ? 'true' : 'false') +
+              '">' +
+              '<span class="ag-s-qstyle-prev">' +
+              opt.svg +
+              '</span>' +
+              '<span>' +
+              escHtml(opt.label) +
+              '</span>' +
+              '</button>'
+          )
+          .join('');
+        const quotaSidebarOn = mods.quotaSidebar !== false;
+        const curQuotaOther = ['lines', 'text', 'segments', 'rings', 'rows', 'hidden'].includes(cfg.quotaOtherStyle)
+          ? cfg.quotaOtherStyle
+          : 'lines';
+        const qWl = (x, t) =>
+          '<rect x="' + x + '" y="' + (t - 3.5) + '" width="9" height="7" rx="1.6" fill="currentColor" opacity="0.18"/>';
+        const quotaOtherCardsHtml = [
+          {
+            id: 'lines',
+            label: s.qOtherLines,
+            svg:
+              '<svg width="44" height="16" viewBox="0 0 44 16" fill="none" aria-hidden="true">' + qWl(1, 8) +
+              '<rect x="12" y="7.2" width="9" height="1.6" rx="0.8" fill="currentColor"/>' + qWl(24, 8) +
+              '<rect x="35" y="7.2" width="8" height="1.6" rx="0.8" fill="currentColor" opacity="0.2"/>' +
+              '<rect x="35" y="7.2" width="5" height="1.6" rx="0.8" fill="currentColor"/></svg>'
+          },
+          {
+            id: 'text',
+            label: s.qOtherText,
+            svg:
+              '<svg width="44" height="16" viewBox="0 0 44 16" fill="none" aria-hidden="true">' + qWl(1, 8) +
+              '<rect x="12" y="6" width="9" height="4" rx="1" fill="currentColor"/>' + qWl(24, 8) +
+              '<rect x="35" y="6" width="8" height="4" rx="1" fill="currentColor"/></svg>'
+          },
+          {
+            id: 'segments',
+            label: s.qOtherSegments,
+            svg:
+              '<svg width="44" height="16" viewBox="0 0 44 16" fill="none" aria-hidden="true">' + qWl(1, 8) +
+              [12, 15, 18].map((x) => '<rect x="' + x + '" y="5.5" width="2.2" height="5" rx="0.6" fill="currentColor"/>').join('') +
+              qWl(24, 8) +
+              [35, 38].map((x) => '<rect x="' + x + '" y="5.5" width="2.2" height="5" rx="0.6" fill="currentColor"/>').join('') +
+              '<rect x="41" y="5.5" width="2.2" height="5" rx="0.6" fill="currentColor" opacity="0.2"/></svg>'
+          },
+          {
+            id: 'rings',
+            label: s.qOtherRings,
+            svg:
+              '<svg width="44" height="16" viewBox="0 0 44 16" fill="none" aria-hidden="true">' +
+              '<circle cx="7" cy="8" r="4.5" stroke="currentColor" stroke-width="1.8"/>' + qWl(13, 8) +
+              '<circle cx="29" cy="8" r="4.5" stroke="currentColor" stroke-opacity="0.2" stroke-width="1.8"/>' +
+              '<circle cx="29" cy="8" r="4.5" stroke="currentColor" stroke-width="1.8" stroke-dasharray="20 29" transform="rotate(-90 29 8)"/>' +
+              qWl(35, 8) + '</svg>'
+          },
+          {
+            id: 'rows',
+            label: s.qOtherRows,
+            svg:
+              '<svg width="44" height="18" viewBox="0 0 44 18" fill="none" aria-hidden="true">' + qWl(1, 5) +
+              '<rect x="13" y="4.2" width="30" height="1.6" rx="0.8" fill="currentColor"/>' + qWl(1, 13) +
+              '<rect x="13" y="12.2" width="30" height="1.6" rx="0.8" fill="currentColor" opacity="0.2"/>' +
+              '<rect x="13" y="12.2" width="22" height="1.6" rx="0.8" fill="currentColor"/></svg>'
+          },
+          {
+            id: 'hidden',
+            label: s.qOtherHidden,
+            svg:
+              '<svg width="44" height="16" viewBox="0 0 44 16" fill="none" aria-hidden="true">' +
+              '<rect x="6" y="5" width="32" height="6" rx="3" stroke="currentColor" stroke-opacity="0.35" stroke-dasharray="2.5 2.5"/>' +
+              '<path d="M18 13 L26 3" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" stroke-linecap="round"/></svg>'
+          }
+        ]
+          .map(
+            (opt) =>
+              '<button type="button" class="ag-s-qstyle-card" data-quota-other-style="' +
+              opt.id +
+              '" aria-pressed="' +
+              (curQuotaOther === opt.id ? 'true' : 'false') +
+              '">' +
+              '<span class="ag-s-qstyle-prev">' +
+              opt.svg +
+              '</span>' +
+              '<span>' +
+              escHtml(opt.label) +
+              '</span>' +
+              '</button>'
+          )
+          .join('');
         const selInfo = findSelectedModelInfo(cfg.promptSuggestionModel);
         const savedActive = Boolean(window.__ag_settings_saved_until && Date.now() < window.__ag_settings_saved_until);
 
@@ -1151,7 +2010,7 @@
           escHtml(s.githubLabel) +
           '</span>' +
           '</a>' +
-          '<a id="ag-s-link-feedback" class="ag-s-hdr-link" href="https://x.com/shehxuhxjx66088/status/2124698149742883293?a=EQtEZD2AMCGaj9bBRIo&s=20" target="_blank" rel="noopener noreferrer" data-ext-link="feedback">' +
+          '<a id="ag-s-link-feedback" class="ag-s-hdr-link" href="https://x.com/shehxuhxjx66088/status/2126138218185965569?a=GTzmV7FcYi2Wj97aJ1U&s=20" target="_blank" rel="noopener noreferrer" data-ext-link="feedback">' +
           '<svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M9.52 6.77 15.48 0h-1.41L8.9 5.88 4.77 0H0l6.25 8.9L0 16h1.41l5.46-6.21L11.23 16H16L9.52 6.77Zm-1.93 2.2-.63-.89L1.92 1.04h2.17l4.07 5.7.63.89 5.29 7.4h-2.17L7.59 8.97Z"/></svg>' +
           '<span>' +
           escHtml(s.feedbackLabel) +
@@ -1166,46 +2025,233 @@
           '</p>' +
           '</div>' +
           '<div class="ag-s-sections">' +
-          // Group 1: Core Modules
+          // Group 1: Appearance & Language (Theme, i18n, Collapsible Typography)
+          (() => {
+            const f = normalizeLocalFonts(cfg.fonts);
+            const isSplit = f.mode === 'split';
+            const activeFontValues = isSplit
+              ? [f.ui, f.chat, f.code].filter(Boolean)
+              : [f.global].filter(Boolean);
+            const hasCustomFont = activeFontValues.length > 0 || (fontsOpen && Boolean(f.global || f.ui || f.chat || f.code));
+            const fontSummary = activeFontValues.length > 0
+              ? activeFontValues.join(' · ')
+              : s.fontsDefaultSummary;
+            const mkFontRow = (slot, lbl, desc) => {
+              const cur = f[slot] || '';
+              const display = cur || s.fontCodexDefault;
+              return (
+                '<div class="ag-s-subitem"><div class="ag-s-row-main">' +
+                '<div class="ag-s-row-info"><div class="ag-s-sub-label">' +
+                escHtml(lbl) +
+                '</div><div class="ag-s-sub-desc">' +
+                escHtml(desc) +
+                '</div></div>' +
+                '<button type="button" class="ag-s-pill-trigger ag-s-font-trigger" data-font-trigger="' +
+                slot +
+                '" aria-haspopup="menu" aria-expanded="false">' +
+                '<span class="ag-s-font-trigger-name">' +
+                escHtml(display) +
+                '</span>' +
+                '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="opacity:0.6;flex-shrink:0"><path d="M4 6l4 4 4-4"/></svg>' +
+                '</button>' +
+                '</div></div>'
+              );
+            };
+            return (
+              '<div>' +
+              '<div class="ag-s-section-head">' +
+              '<span class="ag-s-section-title">' +
+              escHtml(s.secAppearance) +
+              '</span>' +
+              '<span class="ag-s-section-hint">' +
+              escHtml(s.secAppearanceHint) +
+              '</span>' +
+              '</div>' +
+              '<div class="ag-s-card">' +
+              '<div class="ag-s-row"><div class="ag-s-row-main">' +
+              '<div class="ag-s-row-info"><label class="ag-s-row-label" for="ag-s-sw-theme">' +
+              escHtml(s.modTheme) +
+              '</label><div class="ag-s-row-desc">' +
+              escHtml(s.modThemeDesc) +
+              '</div></div>' +
+              '<input id="ag-s-sw-theme" type="checkbox" switch role="switch" class="ag-s-switch" data-bind-mod="theme" aria-label="' +
+              escHtml(s.modTheme) +
+              '" ' +
+              (mods.theme !== false ? 'checked' : '') +
+              ' />' +
+              '</div></div>' +
+              '<div class="ag-s-row"><div class="ag-s-row-main">' +
+              '<div class="ag-s-row-info"><label class="ag-s-row-label" for="ag-s-sw-i18n">' +
+              escHtml(s.modI18n) +
+              '</label><div class="ag-s-row-desc">' +
+              escHtml(s.modI18nDesc) +
+              '</div></div>' +
+              '<input id="ag-s-sw-i18n" type="checkbox" switch role="switch" class="ag-s-switch" data-bind-mod="i18n" aria-label="' +
+              escHtml(s.modI18n) +
+              '" ' +
+              (mods.i18n !== false ? 'checked' : '') +
+              ' />' +
+              '</div></div>' +
+              '<div class="ag-s-row"><div class="ag-s-row-main" style="align-items:center;justify-content:space-between;gap:16px">' +
+              '<div class="ag-s-row-info"><label class="ag-s-row-label" for="ag-s-locale">' + escHtml(s.localeLbl) + '</label>' +
+              '<div class="ag-s-row-desc">' + escHtml(s.localeDesc) + '</div></div>' +
+              '<select id="ag-s-locale" data-bind-locale="1" aria-label="Interface language" style="min-width:150px;max-width:190px;padding:7px 10px;border:1px solid var(--ag-s-border, #8885);border-radius:8px;background:var(--vscode-dropdown-background, var(--ag-s-card-bg, transparent));color:inherit">' +
+              '<option value="en" ' + ((cfg.locale || 'th-TH') === 'en' ? 'selected' : '') + '>English</option>' +
+              '<option value="zh-CN" ' + ((cfg.locale || 'th-TH') === 'zh-CN' ? 'selected' : '') + '>&#x7B80;&#x4F53;&#x4E2D;&#x6587;</option>' +
+              '<option value="th-TH" ' + ((cfg.locale || 'th-TH') === 'th-TH' ? 'selected' : '') + '>&#x0E44;&#x0E17;&#x0E22;</option>' +
+              '</select></div></div>' +
+              '<div class="ag-s-row"><div class="ag-s-row-main">' +
+              '<div class="ag-s-row-info">' +
+              '<div class="ag-s-row-label-wrap">' +
+              '<span class="ag-s-row-label" style="cursor:default">' +
+              escHtml(s.modFonts) +
+              '</span>' +
+              '<span class="ag-s-summary-pill" title="' +
+              escHtml(fontSummary) +
+              '">' +
+              escHtml(fontSummary) +
+              '</span>' +
+              '</div>' +
+              '<div class="ag-s-row-desc">' +
+              escHtml(s.modFontsDesc) +
+              '</div></div>' +
+              '<div class="ag-s-row-actions">' +
+              (hasCustomFont
+                ? '<button type="button" id="ag-s-fonts-reset" class="ag-s-link-btn">' +
+                  escHtml(s.fontsResetBtn) +
+                  '</button>'
+                : '') +
+              '<button type="button" id="ag-s-fonts-toggle" class="ag-s-inline-btn" aria-expanded="' +
+              (fontsOpen ? 'true' : 'false') +
+              '">' +
+              '<span>' +
+              escHtml(fontsOpen ? s.fontsCollapseBtn : s.fontsExpandBtn) +
+              '</span>' +
+              '<svg class="ag-s-chev" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>' +
+              '</button>' +
+              '</div></div>' +
+              '<div class="ag-s-sublist"' +
+              (fontsOpen ? '' : ' hidden') +
+              '><div class="ag-s-sublist-rail">' +
+              '<div class="ag-s-subitem"><div class="ag-s-row-main">' +
+              '<div class="ag-s-row-info"><div class="ag-s-sub-label">' +
+              escHtml(s.fontsModeLbl) +
+              '</div><div class="ag-s-sub-desc">' +
+              escHtml(s.fontsModeDesc) +
+              '</div></div>' +
+              '<div class="ag-s-seg" role="group" aria-label="' +
+              escHtml(s.fontsModeLbl) +
+              '">' +
+              '<button type="button" class="ag-s-seg-btn" data-font-mode="global" aria-pressed="' +
+              (!isSplit ? 'true' : 'false') +
+              '">' +
+              escHtml(s.fontsModeGlobal) +
+              '</button>' +
+              '<button type="button" class="ag-s-seg-btn" data-font-mode="split" aria-pressed="' +
+              (isSplit ? 'true' : 'false') +
+              '">' +
+              escHtml(s.fontsModeSplit) +
+              '</button>' +
+              '</div></div></div>' +
+              (isSplit
+                ? mkFontRow('ui', s.fontUiLbl, s.fontUiDesc) +
+                  mkFontRow('chat', s.fontChatLbl, s.fontChatDesc) +
+                  mkFontRow('code', s.fontCodeLbl, s.fontCodeDesc)
+                : mkFontRow('global', s.fontGlobalLbl, s.fontGlobalDesc)) +
+              '</div></div>' +
+              '</div>' +
+              '</div>' +
+              '</div>'
+            );
+          })() +
+          // Group 2: Quota & Usage Analytics (Standalone — works without Live Status Bar)
           '<div>' +
-          '<div class="ag-s-section-head"><span class="ag-s-section-title">' +
-          escHtml(s.secCore) +
-          '</span></div>' +
+          '<div class="ag-s-section-head">' +
+          '<span class="ag-s-section-title">' +
+          escHtml(s.secQuotaAnalytics) +
+          '</span>' +
+          '<span class="ag-s-section-hint">' +
+          escHtml(s.secQuotaAnalyticsHint) +
+          '</span>' +
+          '</div>' +
           '<div class="ag-s-card">' +
           '<div class="ag-s-row"><div class="ag-s-row-main">' +
-          '<div class="ag-s-row-info"><label class="ag-s-row-label" for="ag-s-sw-theme">' +
-          escHtml(s.modTheme) +
+          '<div class="ag-s-row-info"><label class="ag-s-row-label" for="ag-s-sw-quota-sidebar">' +
+          escHtml(s.quotaSidebarLbl) +
           '</label><div class="ag-s-row-desc">' +
-          escHtml(s.modThemeDesc) +
+          escHtml(analyticsOn ? s.quotaSidebarDescWithAnalytics : s.quotaSidebarDescSolo) +
           '</div></div>' +
-          '<input id="ag-s-sw-theme" type="checkbox" switch role="switch" class="ag-s-switch" data-bind-mod="theme" aria-label="' +
-          escHtml(s.modTheme) +
+          '<input id="ag-s-sw-quota-sidebar" type="checkbox" switch role="switch" class="ag-s-switch" data-bind-mod="quotaSidebar" aria-label="' +
+          escHtml(s.quotaSidebarLbl) +
           '" ' +
-          (mods.theme !== false ? 'checked' : '') +
+          (quotaSidebarOn ? 'checked' : '') +
           ' />' +
-          '</div></div>' +
+          '</div>' +
+          '<div class="ag-s-subrow ag-s-qstyle-subrow"' +
+          (quotaSidebarOn ? '' : ' hidden') +
+          '>' +
+          '<div class="ag-s-qstyle-hdr">' +
+          '<span class="ag-s-sub-label">' +
+          escHtml(s.quotaStyleLbl) +
+          '</span>' +
+          '<span class="ag-s-qstyle-hint">' +
+          escHtml(s.quotaStyleHint) +
+          '</span>' +
+          '</div>' +
+          '<div class="ag-s-qstyle-grid" role="group" aria-label="' +
+          escHtml(s.quotaStyleLbl) +
+          '">' +
+          quotaStyleCardsHtml +
+          '</div>' +
+          '<div class="ag-s-qstyle-hdr" style="margin-top:6px">' +
+          '<span class="ag-s-sub-label">' +
+          escHtml(s.quotaOtherLbl) +
+          '</span>' +
+          '<span class="ag-s-qstyle-hint">' +
+          escHtml(s.quotaOtherHint) +
+          '</span>' +
+          '</div>' +
+          '<div class="ag-s-qstyle-grid" role="group" aria-label="' +
+          escHtml(s.quotaOtherLbl) +
+          '">' +
+          quotaOtherCardsHtml +
+          '</div>' +
+          '</div>' +
+          '</div>' +
           '<div class="ag-s-row"><div class="ag-s-row-main">' +
-          '<div class="ag-s-row-info"><label class="ag-s-row-label" for="ag-s-sw-i18n">' +
-          escHtml(s.modI18n) +
+          '<div class="ag-s-row-info"><label class="ag-s-row-label" for="ag-s-sw-usage-analytics">' +
+          escHtml(s.modAnalytics) +
           '</label><div class="ag-s-row-desc">' +
-          escHtml(s.modI18nDesc) +
+          escHtml(s.modAnalyticsDesc) +
           '</div></div>' +
-          '<input id="ag-s-sw-i18n" type="checkbox" switch role="switch" class="ag-s-switch" data-bind-mod="i18n" aria-label="' +
-          escHtml(s.modI18n) +
+          '<div class="ag-s-row-actions">' +
+          (analyticsOn && typeof window.__ag_open_usage_analytics === 'function'
+            ? '<button type="button" id="ag-s-open-analytics" class="ag-s-inline-btn">' +
+              escHtml(s.openAnalyticsBtn) +
+              '</button>'
+            : '') +
+          '<input id="ag-s-sw-usage-analytics" type="checkbox" switch role="switch" class="ag-s-switch" data-bind-mod="usageAnalytics" aria-label="' +
+          escHtml(s.modAnalytics) +
           '" ' +
-          (mods.i18n !== false ? 'checked' : '') +
+          (analyticsOn ? 'checked' : '') +
           ' />' +
+          '</div>' +
           '</div></div>' +
-          '<div class="ag-s-row"><div class="ag-s-row-main" style="align-items:center;justify-content:space-between;gap:16px">' +
-          '<div class="ag-s-row-info"><label class="ag-s-row-label" for="ag-s-locale">' + escHtml(s.localeLbl) + '</label>' +
-          '<div class="ag-s-row-desc">' + escHtml(s.localeDesc) + '</div></div>' +
-          '<select id="ag-s-locale" data-bind-locale="1" aria-label="Interface language" style="min-width:150px;max-width:190px;padding:7px 10px;border:1px solid var(--ag-s-border, #8885);border-radius:8px;background:var(--vscode-dropdown-background, var(--ag-s-card-bg, transparent));color:inherit">' +
-          '<option value="en" ' + ((cfg.locale || 'zh-CN') === 'en' ? 'selected' : '') + '>English</option>' +
-          '<option value="zh-CN" ' + ((cfg.locale || 'zh-CN') === 'zh-CN' ? 'selected' : '') + '>简体中文</option>' +
-          '<option value="th-TH" ' + ((cfg.locale || 'zh-CN') === 'th-TH' ? 'selected' : '') + '>ไทย</option>' +
-          '</select></div>' +
+          '</div>' +
+          '</div>' +
+          // Group 3: Live Status & Telemetry (Master switch + auto-collapsed dependent sub-options)
+          '<div>' +
+          '<div class="ag-s-section-head">' +
+          '<span class="ag-s-section-title">' +
+          escHtml(s.secLiveTelemetry) +
+          '</span>' +
+          '<span class="ag-s-section-hint">' +
+          escHtml(metricsOn ? s.secLiveTelemetryHintOn : s.secLiveTelemetryHintOff) +
+          '</span>' +
+          '</div>' +
+          '<div class="ag-s-card">' +
           '<div class="ag-s-row"><div class="ag-s-row-main">' +
-          '<div class="ag-s-row-info"><label class="ag-s-row-label" for="ag-s-sw-metrics">'
+          '<div class="ag-s-row-info"><label class="ag-s-row-label" for="ag-s-sw-metrics">' +
           escHtml(s.modMetrics) +
           '</label><div class="ag-s-row-desc">' +
           escHtml(s.modMetricsDesc) +
@@ -1213,23 +2259,120 @@
           '<input id="ag-s-sw-metrics" type="checkbox" switch role="switch" class="ag-s-switch" data-bind-mod="metrics" aria-label="' +
           escHtml(s.modMetrics) +
           '" ' +
-          (mods.metrics !== false ? 'checked' : '') +
+          (metricsOn ? 'checked' : '') +
           ' />' +
+          '</div>' +
+          '<div class="ag-s-sublist"' +
+          (metricsOn ? '' : ' hidden') +
+          '><div class="ag-s-sublist-rail">' +
+          // Sub-item 1: Density
+          '<div class="ag-s-subitem"><div class="ag-s-row-main">' +
+          '<div class="ag-s-row-info"><div class="ag-s-sub-label">' +
+          escHtml(s.layoutLbl) +
+          '</div><div class="ag-s-sub-desc">' +
+          escHtml(s.layoutDesc) +
+          '</div></div>' +
+          '<div class="ag-s-seg" role="group" aria-label="' +
+          escHtml(s.layoutLbl) +
+          '">' +
+          '<button type="button" class="ag-s-seg-btn" data-seg="telemetryLayout" data-val="compact" aria-pressed="' +
+          (cfg.telemetryLayout !== 'detailed' ? 'true' : 'false') +
+          '">' +
+          escHtml(s.layoutCompact) +
+          '</button>' +
+          '<button type="button" class="ag-s-seg-btn" data-seg="telemetryLayout" data-val="detailed" aria-pressed="' +
+          (cfg.telemetryLayout === 'detailed' ? 'true' : 'false') +
+          '">' +
+          escHtml(s.layoutDetailed) +
+          '</button>' +
+          '</div>' +
+          '</div></div>' +
+          // Sub-item 2: Cache scope
+          '<div class="ag-s-subitem"><div class="ag-s-row-main">' +
+          '<div class="ag-s-row-info"><div class="ag-s-sub-label">' +
+          escHtml(s.cacheLbl) +
+          '</div><div class="ag-s-sub-desc">' +
+          escHtml(s.cacheDesc) +
+          '</div></div>' +
+          '<div class="ag-s-seg" role="group" aria-label="' +
+          escHtml(s.cacheLbl) +
+          '">' +
+          '<button type="button" class="ag-s-seg-btn" data-seg="telemetryCacheMode" data-val="session" aria-pressed="' +
+          (cfg.telemetryCacheMode !== 'step' ? 'true' : 'false') +
+          '">' +
+          escHtml(s.cacheSession) +
+          '</button>' +
+          '<button type="button" class="ag-s-seg-btn" data-seg="telemetryCacheMode" data-val="step" aria-pressed="' +
+          (cfg.telemetryCacheMode === 'step' ? 'true' : 'false') +
+          '">' +
+          escHtml(s.cacheStep) +
+          '</button>' +
+          '</div>' +
+          '</div></div>' +
+          // Sub-item 3: Model Quota (Panel)
+          '<div class="ag-s-subitem"><div class="ag-s-row-main">' +
+          '<div class="ag-s-row-info"><label class="ag-s-sub-label" for="ag-s-sw-quota" style="cursor:pointer">' +
+          escHtml(s.modQuota) +
+          '</label><div class="ag-s-sub-desc">' +
+          escHtml(s.modQuotaDesc) +
+          '</div></div>' +
+          '<input id="ag-s-sw-quota" type="checkbox" switch role="switch" class="ag-s-switch" data-bind-mod="quota" aria-label="' +
+          escHtml(s.modQuota) +
+          '" ' +
+          (quotaOn ? 'checked' : '') +
+          ' />' +
+          '</div></div>' +
+          // Sub-item 4: SSH Remote Telemetry
+          '<div class="ag-s-subitem"><div class="ag-s-row-main">' +
+          '<div class="ag-s-row-info"><label class="ag-s-sub-label" for="ag-s-sw-ssh" style="cursor:pointer">' +
+          escHtml(s.modSsh) +
+          '</label><div class="ag-s-sub-desc">' +
+          escHtml(s.modSshDesc) +
+          '</div></div>' +
+          '<input id="ag-s-sw-ssh" type="checkbox" switch role="switch" class="ag-s-switch" data-bind-mod="sshRemote" aria-label="' +
+          escHtml(s.modSsh) +
+          '" ' +
+          (sshOn ? 'checked' : '') +
+          ' />' +
+          '</div>' +
+          '<div class="ag-s-subrow"' +
+          (sshOn ? '' : ' hidden') +
+          '>' +
+          '<span class="ag-s-sub-label">' +
+          escHtml(s.sshHostsLbl) +
+          '</span>' +
+          '<div class="ag-s-chips">' +
+          chipsHtml +
+          '</div>' +
+          '</div>' +
+          '</div>' +
           '</div></div>' +
           '</div>' +
           '</div>' +
-          // Group 2: Optional Enhancements
+          '</div>' +
+          // Group 4: Workflow & Productivity (Opt-in standalone modules)
           '<div>' +
           '<div class="ag-s-section-head">' +
           '<span class="ag-s-section-title">' +
-          escHtml(s.secOptional) +
+          escHtml(s.secWorkflow) +
           '</span>' +
           '<span class="ag-s-section-hint">' +
-          escHtml(s.secOptionalHint) +
+          escHtml(s.secWorkflowHint) +
           '</span>' +
           '</div>' +
           '<div class="ag-s-card">' +
-          // Prompt Suggestions
+          '<div class="ag-s-row"><div class="ag-s-row-main">' +
+          '<div class="ag-s-row-info"><label class="ag-s-row-label" for="ag-s-sw-activity-view">' +
+          escHtml(s.modActivityView) +
+          '</label><div class="ag-s-row-desc">' +
+          escHtml(s.modActivityViewDesc) +
+          '</div></div>' +
+          '<input id="ag-s-sw-activity-view" type="checkbox" switch role="switch" class="ag-s-switch" data-bind-mod="activityView" aria-label="' +
+          escHtml(s.modActivityView) +
+          '" ' +
+          (Boolean(mods.activityView) ? 'checked' : '') +
+          ' />' +
+          '</div></div>' +
           '<div class="ag-s-row">' +
           '<div class="ag-s-row-main">' +
           '<div class="ag-s-row-info">' +
@@ -1295,87 +2438,15 @@
           '</div>' +
           '</div>' +
           '</div>' +
-          // SSH Remote
-          '<div class="ag-s-row">' +
-          '<div class="ag-s-row-main">' +
-          '<div class="ag-s-row-info"><label class="ag-s-row-label" for="ag-s-sw-ssh">' +
-          escHtml(s.modSsh) +
-          '</label><div class="ag-s-row-desc">' +
-          escHtml(s.modSshDesc) +
-          '</div></div>' +
-          '<input id="ag-s-sw-ssh" type="checkbox" switch role="switch" class="ag-s-switch" data-bind-mod="sshRemote" aria-label="' +
-          escHtml(s.modSsh) +
-          '" ' +
-          (sshOn ? 'checked' : '') +
-          ' />' +
-          '</div>' +
-          '<div class="ag-s-subrow"' +
-          (sshOn ? '' : ' hidden') +
-          '>' +
-          '<span class="ag-s-sub-label">' +
-          escHtml(s.sshHostsLbl) +
-          '</span>' +
-          '<div class="ag-s-chips">' +
-          chipsHtml +
           '</div>' +
           '</div>' +
-          '</div>' +
-          '</div>' +
-          '</div>' +
-          // Group 3: Telemetry Preferences
-          '<div>' +
-          '<div class="ag-s-section-head"><span class="ag-s-section-title">' +
-          escHtml(s.secTelemetry) +
-          '</span></div>' +
-          '<div class="ag-s-card">' +
-          '<div class="ag-s-row"><div class="ag-s-row-main">' +
-          '<div class="ag-s-row-info"><div class="ag-s-row-label">' +
-          escHtml(s.layoutLbl) +
-          '</div><div class="ag-s-row-desc">' +
-          escHtml(s.layoutDesc) +
-          '</div></div>' +
-          '<div class="ag-s-seg" role="group" aria-label="' +
-          escHtml(s.layoutLbl) +
-          '">' +
-          '<button type="button" class="ag-s-seg-btn" data-seg="telemetryLayout" data-val="compact" aria-pressed="' +
-          (cfg.telemetryLayout !== 'detailed' ? 'true' : 'false') +
-          '">' +
-          escHtml(s.layoutCompact) +
-          '</button>' +
-          '<button type="button" class="ag-s-seg-btn" data-seg="telemetryLayout" data-val="detailed" aria-pressed="' +
-          (cfg.telemetryLayout === 'detailed' ? 'true' : 'false') +
-          '">' +
-          escHtml(s.layoutDetailed) +
-          '</button>' +
-          '</div>' +
-          '</div></div>' +
-          '<div class="ag-s-row"><div class="ag-s-row-main">' +
-          '<div class="ag-s-row-info"><div class="ag-s-row-label">' +
-          escHtml(s.cacheLbl) +
-          '</div><div class="ag-s-row-desc">' +
-          escHtml(s.cacheDesc) +
-          '</div></div>' +
-          '<div class="ag-s-seg" role="group" aria-label="' +
-          escHtml(s.cacheLbl) +
-          '">' +
-          '<button type="button" class="ag-s-seg-btn" data-seg="telemetryCacheMode" data-val="session" aria-pressed="' +
-          (cfg.telemetryCacheMode !== 'step' ? 'true' : 'false') +
-          '">' +
-          escHtml(s.cacheSession) +
-          '</button>' +
-          '<button type="button" class="ag-s-seg-btn" data-seg="telemetryCacheMode" data-val="step" aria-pressed="' +
-          (cfg.telemetryCacheMode === 'step' ? 'true' : 'false') +
-          '">' +
-          escHtml(s.cacheStep) +
-          '</button>' +
-          '</div>' +
-          '</div></div>' +
-          '</div>' +
-          '</div>' +
-          // Group 4: Plugin Version & Updates
+          // Group 5: Plugin Version & Updates
           (() => {
             const u = uiState.update || {};
-            const verStr = u.currentVersion ? 'v' + String(u.currentVersion).replace(/^v/i, '') : getShortVersionTag();
+            const verStr =
+              u.status === 'applied' && u.currentVersion
+                ? 'v' + String(u.currentVersion).replace(/^v/i, '')
+                : getShortVersionTag();
             const isBusy = u.phase === 'checking' || u.phase === 'updating';
             let pillHtml = '';
             let descText = s.updDescIdle;
@@ -1544,15 +2615,24 @@
           syncStatusPoller();
         } else {
           hideModelMenus({ restoreFocus: false });
+          hideFontMenu({ restoreFocus: false });
           syncStatusPoller();
         }
       }
 
       function bindPaneEvents(pane) {
+        pane.addEventListener(
+          'scroll',
+          () => {
+            if (activeFontSlot) hideFontMenu({ restoreFocus: false });
+          },
+          { passive: true }
+        );
+
         pane.addEventListener('change', (ev) => {
           const localeSelect = ev.target && ev.target.closest ? ev.target.closest('select[data-bind-locale]') : null;
           if (localeSelect) {
-            const locale = ['en', 'zh-CN', 'th-TH'].includes(localeSelect.value) ? localeSelect.value : 'zh-CN';
+            const locale = ['en', 'zh-CN', 'th-TH'].includes(localeSelect.value) ? localeSelect.value : 'th-TH';
             commitPatch({ locale });
             return;
           }
@@ -1623,11 +2703,74 @@
 
           const seg = ev.target && ev.target.closest ? ev.target.closest('.ag-s-seg-btn[data-seg]') : null;
           if (seg) {
+            if (seg.disabled) return;
             const field = seg.getAttribute('data-seg');
             const val = seg.getAttribute('data-val');
             if (field && val && uiState.config[field] !== val) {
               commitPatch({ [field]: val });
             }
+            return;
+          }
+
+          const qoCard = ev.target && ev.target.closest ? ev.target.closest('[data-quota-other-style]') : null;
+          if (qoCard) {
+            const val = qoCard.getAttribute('data-quota-other-style');
+            if (val && uiState.config.quotaOtherStyle !== val) {
+              commitPatch({ quotaOtherStyle: val });
+            }
+            return;
+          }
+
+          const qCard = ev.target && ev.target.closest ? ev.target.closest('[data-quota-style]') : null;
+          if (qCard) {
+            const val = qCard.getAttribute('data-quota-style');
+            if (val && uiState.config.quotaStyle !== val) {
+              commitPatch({ quotaStyle: val });
+            }
+            return;
+          }
+
+          const fMode = ev.target && ev.target.closest ? ev.target.closest('[data-font-mode]') : null;
+          if (fMode) {
+            const mode = fMode.getAttribute('data-font-mode');
+            if ((mode === 'global' || mode === 'split') && uiState.config.fonts.mode !== mode) {
+              hideFontMenu({ restoreFocus: false });
+              commitPatch({ fonts: { mode } });
+            }
+            return;
+          }
+
+          const fTrig = ev.target && ev.target.closest ? ev.target.closest('[data-font-trigger]') : null;
+          if (fTrig) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            const slot = fTrig.getAttribute('data-font-trigger');
+            if (slot) toggleFontMenu(slot, fTrig, ev.detail === 0);
+            return;
+          }
+
+          if (ev.target && ev.target.closest && ev.target.closest('#ag-s-fonts-toggle')) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            window.__ag_settings_fonts_open = !Boolean(window.__ag_settings_fonts_open);
+            if (!window.__ag_settings_fonts_open) hideFontMenu({ restoreFocus: false });
+            renderPane();
+            return;
+          }
+
+          if (ev.target && ev.target.closest && ev.target.closest('#ag-s-open-analytics')) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            setCodexTabOpen(false);
+            if (typeof window.__ag_open_usage_analytics === 'function') {
+              window.__ag_open_usage_analytics();
+            }
+            return;
+          }
+
+          if (ev.target && ev.target.closest && ev.target.closest('#ag-s-fonts-reset')) {
+            hideFontMenu({ restoreFocus: false });
+            commitPatch({ fonts: { global: '', ui: '', chat: '', code: '' } });
             return;
           }
 
@@ -1656,6 +2799,15 @@
         });
 
         pane.addEventListener('keydown', (ev) => {
+          const fTrig = ev.target && ev.target.closest ? ev.target.closest('[data-font-trigger]') : null;
+          if (fTrig && ev.key === 'ArrowDown') {
+            ev.preventDefault();
+            ev.stopPropagation();
+            const slot = fTrig.getAttribute('data-font-trigger');
+            if (slot) toggleFontMenu(slot, fTrig, true);
+            return;
+          }
+
           const trigger = ev.target && ev.target.closest ? ev.target.closest('#ag-s-model-trigger') : null;
           if (trigger && ev.key === 'ArrowDown') {
             ev.preventDefault();
@@ -1687,6 +2839,7 @@
             window.__ag_settings_tab_open = false;
             window.__ag_settings_scroll_top = 0;
             hideModelMenus({ restoreFocus: false });
+            hideFontMenu({ restoreFocus: false });
             syncStatusPoller();
           }
           return;
@@ -1759,6 +2912,10 @@
           firstNavGroup.appendChild(navWrap);
           justMounted = true;
         }
+        const analyticsNav = document.getElementById('ag-analytics-nav-btn');
+        if (analyticsNav && analyticsNav.parentElement === firstNavGroup && navWrap.nextElementSibling !== analyticsNav) {
+          firstNavGroup.insertBefore(analyticsNav, navWrap.nextElementSibling || null);
+        }
 
         let pane = document.getElementById('ag-settings-pane');
         if (!pane) {
@@ -1807,10 +2964,25 @@
           ) {
             hideModelMenus({ restoreFocus: false });
           }
+          const fontMenu = document.getElementById('ag-settings-font-menu');
+          if (
+            fontMenu &&
+            !fontMenu.hidden &&
+            ev.target &&
+            ev.target.closest &&
+            !ev.target.closest('#ag-settings-font-menu') &&
+            !ev.target.closest('[data-font-trigger]')
+          ) {
+            hideFontMenu({ restoreFocus: false });
+          }
         }
         if (ev.target && ev.target.closest && ev.target.closest('[data-testid="settings-button"]')) {
           scheduleScan(40);
-          setTimeout(() => { if (!disposed) tryMountInSettingsModal(); }, 160);
+          if (delayedScanTimer) clearTimeout(delayedScanTimer);
+          delayedScanTimer = setTimeout(() => {
+            delayedScanTimer = null;
+            if (!disposed) tryMountInSettingsModal();
+          }, 160);
         }
       };
 
@@ -1839,13 +3011,38 @@
       document.addEventListener('click', onDocClick, true);
 
       tryMountInSettingsModal();
+      if (
+        uiState.update &&
+        uiState.update.status === 'applied' &&
+        typeof uiState.update.appliedAt === 'number' &&
+        uiState.update.appliedAt > 0
+      ) {
+        const elapsed = Date.now() - uiState.update.appliedAt;
+        armApplyTimeout(Math.max(500, APPLY_RELOAD_TIMEOUT_MS - elapsed));
+      }
 
       if (Array.isArray(window.__ag_cleanup_fns)) {
         window.__ag_cleanup_fns.push(() => {
           disposed = true;
+          for (const entry of pendingReqs.values()) {
+            if (entry && entry.timer) clearTimeout(entry.timer);
+            if (entry && typeof entry.resolve === 'function') {
+              try { entry.resolve(null); } catch {}
+            }
+          }
+          pendingReqs.clear();
+          if (uiState.update.phase === 'checking' || uiState.update.phase === 'updating') {
+            const sanitized = sanitizeTransientUpdateState(uiState.update, {
+              markInterruptedUpdating: uiState.update.phase === 'updating'
+            });
+            uiState.update = sanitized;
+            window.__ag_settings_update_cache = Object.assign({}, sanitized);
+          }
           if (scanTimer) clearTimeout(scanTimer);
+          if (delayedScanTimer) clearTimeout(delayedScanTimer);
           if (statusPollTimer) clearInterval(statusPollTimer);
           if (saveBadgeTimer) clearTimeout(saveBadgeTimer);
+          if (applyTimeoutTimer) clearTimeout(applyTimeoutTimer);
           if (hoverSwitchTimer) clearTimeout(hoverSwitchTimer);
           if (observer) observer.disconnect();
           document.removeEventListener('click', onDocClick, true);
@@ -1853,9 +3050,11 @@
             try { activeSidebar.removeEventListener('click', boundSidebarClick, true); } catch {}
           }
           hideModelMenus({ restoreFocus: false });
+          hideFontMenu({ restoreFocus: false });
           const oldPopovers = [
             document.getElementById('ag-settings-model-menu'),
-            document.getElementById('ag-settings-effort-menu')
+            document.getElementById('ag-settings-effort-menu'),
+            document.getElementById('ag-settings-font-menu')
           ];
           oldPopovers.forEach((el) => { if (el) el.remove(); });
           // Preserve nav & pane nodes across hot-reloads only if modal is closed? Remove cleanly so new bundle re-mounts fresh with preserved __ag_settings_tab_open!

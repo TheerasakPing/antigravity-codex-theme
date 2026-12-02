@@ -20,22 +20,22 @@
 
 <p>
   <a href="https://github.com/nkjDSLcvanv/antigravity-codex-theme/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nkjDSLcvanv/antigravity-codex-theme/ci.yml?branch=main&label=CI&labelColor=363636&logo=githubactions&logoColor=white" alt="CI"></a>
-  <img src="https://img.shields.io/static/v1?label=Antigravity&message=2.30.x%20~%202.35.1%2B&color=2B7FFF&labelColor=363636" alt="Antigravity 2.30.x ~ 2.35.1+">
+  <img src="https://img.shields.io/static/v1?label=Antigravity&message=2.30.x%20~%202.36.0%2B&color=2B7FFF&labelColor=363636" alt="Antigravity 2.30.x ~ 2.36.0+">
   <img src="https://img.shields.io/static/v1?label=Node.js&message=%3E%3D%2022.13.0&color=339933&labelColor=363636&logo=nodedotjs&logoColor=white" alt="Node.js >= 22.13.0">
   <img src="https://img.shields.io/static/v1?label=platform&message=macOS%20%C2%B7%20Windows%20%C2%B7%20Linux&color=4B5563&labelColor=363636" alt="macOS · Windows · Linux">
-  <img src="https://img.shields.io/static/v1?label=version&message=v1.3.5&color=2B7FFF&labelColor=363636" alt="version v1.3.5">
+  <img src="https://img.shields.io/static/v1?label=version&message=v1.5.0&color=2B7FFF&labelColor=363636" alt="version v1.5.0">
   <a href="LICENSE"><img src="https://img.shields.io/static/v1?label=license&message=MIT&color=10B981&labelColor=363636" alt="MIT License"></a>
 </p>
 
 <p>
-  <a href="#ติดตั้งผ่าน-command-line"><img src="https://img.shields.io/static/v1?label=CLI%20INSTALL&message=v1.3.5&color=2B7FFF&style=for-the-badge&labelColor=181818&logo=gnubash&logoColor=white" alt="CLI Install"></a>
+  <a href="#ติดตั้งผ่าน-command-line"><img src="https://img.shields.io/static/v1?label=CLI%20INSTALL&message=v1.5.0&color=2B7FFF&style=for-the-badge&labelColor=181818&logo=gnubash&logoColor=white" alt="CLI Install"></a>
   <a href="#ติดตั้งด้วย-ai-ในคลิกเดียว"><img src="https://img.shields.io/static/v1?label=AI%20ONE-CLICK&message=SKILL.md&color=0D9488&style=for-the-badge&labelColor=181818&logo=googlegemini&logoColor=white" alt="AI One-Click Install"></a>
   <a href="#ติดตั้งเฉพาะโมดูล"><img src="https://img.shields.io/static/v1?label=SELECTIVE%20INSTALL&message=--only&color=6366F1&style=for-the-badge&labelColor=181818&logo=codesandbox&logoColor=white" alt="Selective Install"></a>
 </p>
 
 </div>
 
-https://github.com/user-attachments/assets/749990f3-f2ce-48e7-8f66-3d7c88a7d49d
+https://github.com/user-attachments/assets/0d52e37f-f599-410b-8b21-d03185572e04
 
 ![เปรียบเทียบธีม Codex โหมดสว่างและโหมดมืด](assets/light-dark-themes.png)
 
@@ -49,12 +49,12 @@ https://github.com/user-attachments/assets/749990f3-f2ce-48e7-8f66-3d7c88a7d49d
 
 ## ติดตั้งอย่างรวดเร็ว
 
-> **ข้อกำหนดก่อนติดตั้ง**: ต้องมี **Node.js >= 22.13.0** (ดู [package.json](package.json)) และ Google Antigravity รุ่น `2.30.x` ถึง `2.35.1+` ผ่านการทดสอบติดตั้งและถอนการติดตั้งบนเดสก์ท็อป **macOS / Windows / Linux** แล้ว Plugin จะติดตั้งเฉพาะใน `~/.gemini/antigravity/codex-theme` โดย **ไม่แก้ไขไฟล์แพ็กเกจของแอป** หากเปิดแอปไว้ก่อนติดตั้งโดยไม่มี Debug Port ให้รีสตาร์ตแอปหนึ่งครั้ง หรือรัน `node install.mjs relaunch` จาก Terminal ภายนอก
+> **ข้อกำหนดก่อนติดตั้ง**: ต้องมี **Node.js >= 22.13.0** (ดู [package.json](package.json)) และ Google Antigravity รุ่น `2.30.x` ถึง `2.37.0+` ผ่านการทดสอบติดตั้งและถอนการติดตั้งบนเดสก์ท็อป **macOS / Windows / Linux** แล้ว Plugin จะติดตั้งเฉพาะใน `~/.gemini/antigravity/codex-theme` โดย **ไม่แก้ไขไฟล์แพ็กเกจของแอป** หากเปิดแอปไว้ก่อนติดตั้งโดยไม่มี Debug Port ให้รีสตาร์ตแอปหนึ่งครั้ง หรือรัน `node install.mjs relaunch` จาก Terminal ภายนอก
 
 <details>
 <summary>ดูรายละเอียดการทดสอบแต่ละแพลตฟอร์มและคำอธิบาย Debug Port สำหรับ Antigravity 2.33.0+</summary>
 
-- **ขอบเขตการทดสอบบนเครื่องจริง**: ครอบคลุม Antigravity รุ่น `2.31.0` / `2.32.1` / `2.33.0` / `2.34.0` / `2.35.1` รวมถึง macOS `LaunchAgent`, Windows `schtasks` / VBS / Registry และการกำหนดพารามิเตอร์ในไฟล์ `.lnk`, Linux `systemd --user` และรายการเปิดแอปจาก `.desktop`; GitHub Actions CI ทำงานบน `ubuntu-latest` อย่างต่อเนื่อง โดยรัน `npm run check` และ `npm test`
+- **ขอบเขตการทดสอบบนเครื่องจริง**: ครอบคลุม Antigravity รุ่น `2.31.0` / `2.32.1` / `2.33.0` / `2.34.0` / `2.37.0` รวมถึง macOS `LaunchAgent`, Windows `schtasks` / VBS / Registry และการกำหนดพารามิเตอร์ในไฟล์ `.lnk`, Linux `systemd --user` และรายการเปิดแอปจาก `.desktop`; GitHub Actions CI ทำงานบน `ubuntu-latest` อย่างต่อเนื่อง โดยรัน `npm run check` และ `npm test`
 - **การรองรับ Antigravity `2.33.0+`**: รุ่นใหม่ปิด `DevToolsActivePort` ภายในเครื่องไว้เป็นค่าเริ่มต้น จึงต้องเริ่มแอปพร้อม `--remote-debugging-port=0` บน macOS ใช้โหมดไอคอนเดียวเป็นค่าเริ่มต้น โดยบริการเบื้องหลังจะเติมพารามิเตอร์และส่งต่อการรีสตาร์ตเฉพาะช่วงก่อน Cold Start ไม่เกิน `12s` (หรือ `25s` เมื่อรีสตาร์ตจากการอัปเดตอัตโนมัติ) โดยไม่รบกวนเซสชันที่กำลังทำงาน ส่วน Windows และ Linux จะเพิ่มพารามิเตอร์ให้ Shortcut หรือไฟล์ `.desktop` โดยอัตโนมัติ และรองรับการเขียนค่าใน `~/.antigravity/argv.json`
 
 </details>
@@ -89,7 +89,7 @@ node install.mjs install --only i18n,metrics
 | โมดูล | รายละเอียด |
 | :--- | :--- |
 | `theme` | ธีม Codex โหมดสว่าง (`codex-pure-white`) และโหมดมืด (`codex-dark`) |
-| `i18n` | ระบบแปล UI หลายภาษา (1,900+ รายการ พร้อมการอัปเดตข้อความใน DOM ผ่าน `WeakMap`) |
+| `i18n` | ระบบแปล UI หลายภาษา (2,100+ รายการ พร้อมการอัปเดตข้อความใน DOM ผ่าน `WeakMap`) |
 | `metrics` | ตัวบ่งชี้สถานะเซสชันแบบเรียลไทม์ แผงแสดงการใช้งานระดับ 1/2 และสรุปสถิติท้ายแต่ละรอบ (รวม Side Question และ SSH Remote ที่เลือกเปิดใช้) |
 | `fixes` | แก้ปัญหา Route Deadlock ในหน้าต่าง Settings และเพิ่มคีย์ลัดปรับขนาด UI `Cmd/Ctrl + -/=/0` |
 | `suggest` | คาดการณ์ข้อความถัดไปในช่องพิมพ์ (Ghost Text + เติมข้อความด้วย `Tab` / `→`) ปิดไว้เป็นค่าเริ่มต้น |
@@ -197,9 +197,7 @@ node install.mjs install --only i18n --minimal
 
 ```json
 {
-  "modules": {
-    "sshRemote": true
-  },
+  "modules": { "sshRemote": true },
   "sshHosts": ["node032"]
 }
 ```
@@ -208,9 +206,9 @@ node install.mjs install --only i18n --minimal
 
 ### ระบบแปลภาษา UI
 
-เลือกภาษาได้ที่ **Settings → Codex Theme → Interface language** โดยรองรับ **English / 简体中文 / ไทย** ภาษาจีนตัวย่อยังคงใช้ Dictionary เดิม ส่วนภาษาไทยใช้ Dictionary แยกที่ `core/locales/th-TH.json` ซึ่งครอบคลุม Key ทั้ง 1,937 รายการจาก Dictionary ต้นฉบับ พร้อม Formatter ภาษาไทยสำหรับข้อความ Quota, เวลา, สถานะงาน และ Accessibility Labels คำแปลเน้นสำนวนที่เป็นธรรมชาติและเหมาะกับนักพัฒนา โดยคงคำศัพท์ที่ใช้กันทั่วไป เช่น Agent, Workspace, Context, Token, Prompt, MCP, API, Terminal, IDE, CLI, Plugin และ Skills ไว้ตามความเหมาะสม สามารถปรับคำแปลภาษาไทยเพิ่มเติมได้ผ่าน `user/i18n.th-TH.override.json`
+เลือกภาษาได้ที่ **Settings → Codex Theme → Interface language** โดยรองรับ **English / 简体中文 / ไทย** ภาษาจีนตัวย่อยังคงใช้ Dictionary เดิม ส่วนภาษาไทยใช้ Dictionary แยกที่ `core/locales/th-TH.json` ซึ่งครอบคลุม Key ทั้ง 2,134 รายการจาก Dictionary ต้นฉบับ พร้อม Formatter ภาษาไทยสำหรับข้อความ Quota, เวลา, สถานะงาน และ Accessibility Labels คำแปลเน้นสำนวนที่เป็นธรรมชาติและเหมาะกับนักพัฒนา โดยคงคำศัพท์ที่ใช้กันทั่วไป เช่น Agent, Workspace, Context, Token, Prompt, MCP, API, Terminal, IDE, CLI, Plugin และ Skills ไว้ตามความเหมาะสม สามารถปรับคำแปลภาษาไทยเพิ่มเติมได้ผ่าน `user/i18n.th-TH.override.json`
 
-Dictionary ภาษาจีนตัวย่อมีคำแปลในตัวมากกว่า `1,900+` รายการ ครอบคลุม Settings Panel ของ Antigravity รุ่น `2.30.x` ถึง `2.35.1+` (รวมการตั้งค่า Orchestrator, คีย์ลัดส่งข้อความในช่องพิมพ์ และสิทธิ์ Sandbox), เมนู, ตัวเลือกสิทธิ์, Sidebar, Side Question, การจัดการ Plugin, สถานะการอนุมัติ Tool รวมถึง **ข้อความแจ้งเตือนแบบไดนามิกเมื่อ Quota ของโมเดลหมดหรือ AI Credits ไม่เพียงพอ** ซึ่งประกอบข้อความเวลา/จำนวนเครดิตโดยอัตโนมัติ พร้อมคงชื่อโมเดลและระดับ Thinking เป็นภาษาเดิม ระบบใช้ `WeakMap` เพื่ออัปเดต Text Node โดยตรงโดยไม่ทำลาย React Binding สามารถกำหนดคำแปลเองผ่าน [user/i18n.override.json](user/i18n.override.json) หรือปิดการแปลภาษาได้จาก Settings Panel เพื่อกลับไปใช้ภาษาอังกฤษ
+Dictionary ภาษาจีนตัวย่อมีคำแปลในตัวมากกว่า `2,100+` รายการ ครอบคลุม Settings Panel ของ Antigravity รุ่น `2.30.x` ถึง `2.37.0+` (รวมการตั้งค่า Orchestrator, คีย์ลัดส่งข้อความในช่องพิมพ์ และสิทธิ์ Sandbox), เมนู, ตัวเลือกสิทธิ์, Sidebar, Side Question, การจัดการ Plugin, สถานะการอนุมัติ Tool รวมถึง **ข้อความแจ้งเตือนแบบไดนามิกเมื่อ Quota ของโมเดลหมดหรือ AI Credits ไม่เพียงพอ** ซึ่งประกอบข้อความเวลา/จำนวนเครดิตโดยอัตโนมัติ พร้อมคงชื่อโมเดลและระดับ Thinking เป็นภาษาเดิม ระบบใช้ `WeakMap` เพื่ออัปเดต Text Node โดยตรงโดยไม่ทำลาย React Binding สามารถกำหนดคำแปลเองผ่าน [user/i18n.override.json](user/i18n.override.json) หรือปิดการแปลภาษาได้จาก Settings Panel เพื่อกลับไปใช้ภาษาอังกฤษ
 
 ### ธีม Codex โหมดสว่าง/มืดและการแก้ไขปัญหาที่พบบ่อย
 
@@ -273,7 +271,7 @@ antigravity-codex-theme/
 │   ├── installer/              # จัดกลุ่มโมดูล / ตรวจสอบและจัดแพ็กเกจ Manifest / ตรวจสอบสภาพแวดล้อม / จัดการ Auto-start และ CDP ข้ามแพลตฟอร์ม
 │   ├── daemon.mjs              # จุดเริ่มต้นของบริการเบื้องหลัง
 │   ├── shared.mjs              # ฟังก์ชันเครื่องมือส่วนกลาง
-│   ├── i18n.json               # Dictionary UI ภาษาจีนตัวย่อ 1,900+ รายการ
+│   ├── i18n.json               # Dictionary UI ภาษาจีนตัวย่อ 2,100+ รายการ
 │   ├── locales/                 # Dictionary หลายภาษา (ปัจจุบันมี th-TH)
 │   └── manifest.json           # Hash Manifest สำหรับตรวจสอบความสมบูรณ์ของไฟล์ core/
 ├── tests/                      # Unit Test จำนวน 82 รายการด้วย node:test
@@ -308,11 +306,6 @@ antigravity-codex-theme/
 
 ## English Overview
 
-`antigravity-codex-theme` brings Codex light and dark themes, Chinese and Thai UI localization, an embedded native Settings panel, and live session telemetry to Google Antigravity (`2.30.x` – `2.35.1+`) without modifying the application bundle. Built as 34 independent modules under `core/` with 82 `node:test` test cases (requires Node.js `>= 22.13.0`).
+`antigravity-codex-theme` brings Codex light and dark themes, Chinese and Thai UI localization, an embedded native Settings panel, and live session telemetry to Google Antigravity (`2.30.x` – `2.37.0+`) without modifying the application bundle. Built as 42 independent modules under `core/` with 194 `node:test` test cases (requires Node.js `>= 22.13.0`).
 
-- **Codex Light & Dark Themes**: Pure white (`codex-pure-white`) and charcoal dark (`codex-dark`) palettes with zero external font dependencies and automatic light/dark switching.
-- **Embedded Settings Panel & Self-Updater**: Mounts directly under **Settings → Codex Theme** to toggle modules, select prompt-suggestion models & thinking effort tiers via a 2-level `agy models` cascading menu, edit `sshHosts`, trigger manual hot-reloads, and check/apply in-panel updates (`node install.mjs update`) with integrity verification and automatic `core.prev/` rollback backups while preserving `user/`.
-- **Live Session Status & Telemetry**: Bottom 4-state indicator (ready, running, waiting/retrying, error), expandable L1/L2 usage panels, adaptive layouts (`compact` centered inline with narrow-pane auto-wrap; `detailed` as a dedicated centered bottom row aligned with the hover card), and per-turn hover breakdown cards across main chats, Side Question panes, and opt-in read-only SSH Remote sessions (zero local `.db` copy).
-- **Chinese Localization & Opt-In Prompt Suggestions**: `1,900+` `WeakMap` in-place UI translations (including dynamic quota-exhausted & AI Credits banners while preserving model names), plus opt-in Ghost Text + `Tab` prompt suggestions (`--only suggest`, off by default).
-
-Thanks to community contributors [@isdou](https://github.com/isdou) ([PR #1](https://github.com/nkjDSLcvanv/antigravity-codex-theme/pull/1)), [@xiaoxiami-zyx](https://github.com/xiaoxiami-zyx) ([PR #3](https://github.com/nkjDSLcvanv/antigravity-codex-theme/pull/3)), and [@chunbin1](https://github.com/chunbin1) ([PR #6](https://github.com/nkjDSLcvanv/antigravity-codex-theme/pull/6)). Early CDP injection and `2.33.0` launch relay research drew inspiration from [Anarcadia/chuanban-antigravity-theme-patch](https://github.com/Anarcadia/chuanban-antigravity-theme-patch) (MIT). Licensed under the [MIT License](LICENSE).
+It also includes an embedded **Settings → Codex Theme** panel with live self-updates, multi-pane live session telemetry (adaptive wrapping, split-screen tracking, and optional read-only SSH Remote), plus optional **Usage & Analytics** (local usage summary, trend & `tok/s` speed charts, 7×24 / 26w heatmaps, breakdown charts, and paginated per-request logs), **Sidebar Activity View** (`Opt+Cmd+U` / `Ctrl+Alt+U`), and **Prompt Suggestions**. Built as 42 modules with 194 `node:test` unit tests (Node.js `>= 22.13.0`, macOS / Windows / Linux, MIT License).

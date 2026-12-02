@@ -1,7 +1,7 @@
 {
   "name": "antigravity-codex-theme",
-  "version": "1.3.5",
-  "description": "Codex light and dark themes, Chinese and Thai UI localization, an embedded native Settings panel, live session telemetry, and prompt suggestions for Google Antigravity.",
+  "version": "1.5.0",
+  "description": "Codex light and dark themes, Thai and Chinese UI localization, Usage & Analytics, Activity View, quota dashboard, custom fonts, and live session telemetry for Google Antigravity.",
   "type": "module",
   "license": "MIT",
   "engines": {

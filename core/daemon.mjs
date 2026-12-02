@@ -4,6 +4,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import {
   parseDaemonCliArgs,
@@ -33,6 +34,9 @@ const protoMod = await loadOptionalModule('daemon/protobuf.mjs');
 const lsLogMod = await loadOptionalModule('daemon/ls-log.mjs');
 const sqliteMetricsMod = await loadOptionalModule('daemon/sqlite-metrics.mjs');
 const promptSuggestMod = await loadOptionalModule('daemon/prompt-suggest.mjs');
+const activityPreviewsMod = await loadOptionalModule('daemon/activity-previews.mjs');
+
+const usageAnalyticsMod = await loadOptionalModule('daemon/usage-analytics.mjs');
 
 const parseProto = protoMod?.parseProto || null;
 const parseGenMetadataRow = protoMod?.parseGenMetadataRow || null;
@@ -71,6 +75,19 @@ const promptSuggester = promptSuggestMod
   ? promptSuggestMod.createPromptSuggestionEngine({
       getConfig: () => bundleCtrl.getState().activeConfig,
       runOnce: cliOpts.runOnce
+    })
+  : null;
+
+const activityPreviewReader = activityPreviewsMod
+  ? activityPreviewsMod.createActivityPreviewReader({
+      getDatabaseSync: () => DatabaseSync
+    })
+  : null;
+
+const usageAnalyticsReader = usageAnalyticsMod
+  ? usageAnalyticsMod.createUsageAnalyticsReader({
+      getDatabaseSync: () => DatabaseSync,
+      cacheFile: path.join(os.homedir(), '.gemini', 'antigravity', 'cache', 'codex-theme', 'usage-analytics.json')
     })
   : null;
 
@@ -113,6 +130,8 @@ const cdpManager = createCdpManager({
   bundleCtrl,
   metricsReader,
   promptSuggester,
+  activityPreviewReader,
+  usageAnalyticsReader,
   hasSqlite: () => Boolean(DatabaseSync && sqliteMetricsMod),
   runOnce: cliOpts.runOnce,
   safeMode: cliOpts.safeMode,

@@ -7,6 +7,9 @@
     config: boot.userConfig && typeof boot.userConfig === 'object' ? boot.userConfig : {},
     modules: Object.assign({}, MODULES),
     telemetryLayout: boot.telemetryLayout || 'compact',
+    quotaStyle: boot.quotaStyle || 'segments',
+    quotaOtherStyle: boot.quotaOtherStyle || 'lines',
+    fonts: boot.fonts && typeof boot.fonts === 'object' ? Object.assign({}, boot.fonts) : { mode: 'global', global: '', ui: '', chat: '', code: '' },
     themeVars: Object.assign({}, THEME_VARS),
     dict: typeof DICT !== 'undefined' ? DICT : {},
     get metrics() {
@@ -14,6 +17,9 @@
     },
     syncPreset: typeof syncThemePreset === 'function' ? syncThemePreset : () => {},
     ensureMetricsPill: typeof ensureMetricsPill === 'function' ? ensureMetricsPill : () => null,
+    toggleActivityView: () => {
+      if (typeof window.__ag_toggle_activity_view === 'function') window.__ag_toggle_activity_view();
+    },
     onCleanup(fn) {
       if (typeof fn === 'function' && Array.isArray(window.__ag_cleanup_fns)) {
         window.__ag_cleanup_fns.push(fn);
@@ -49,17 +55,25 @@
       document.documentElement.removeAttribute('data-ag-theme-mode');
     }
     if (MODULES.i18n && document.body && typeof scanBodyFn === 'function') {
-      scanBodyFn(document.body);
-      if (window.__ag_i18n_observer && typeof I18N_OBS_OPTS !== 'undefined') {
-        try {
-          window.__ag_i18n_observer.observe(document.body, I18N_OBS_OPTS);
-        } catch (e) {}
+      if (typeof i18nInitialScanDone === 'undefined' || !i18nInitialScanDone) {
+        scanBodyFn(document.body);
+        if (window.__ag_i18n_observer && typeof I18N_OBS_OPTS !== 'undefined') {
+          try {
+            window.__ag_i18n_observer.observe(document.body, I18N_OBS_OPTS);
+          } catch (e) {}
+        }
       }
-    } else if (document.body) {
+    } else if (document.body && (typeof i18nInitialScanDone === 'undefined' || !i18nInitialScanDone)) {
       restoreAllTranslations(document.body);
     }
     if (typeof checkRouteAndMountMetrics === 'function') {
       checkRouteAndMountMetrics();
+    }
+    if (typeof mountQuotaUi === 'function') {
+      mountQuotaUi();
+    }
+    if (typeof mountActivityView === 'function') {
+      mountActivityView();
     }
     if (typeof mountPromptSuggestions === 'function') {
       mountPromptSuggestions();
@@ -67,6 +81,7 @@
     if (typeof mountCodexSettingsUi === 'function') {
       mountCodexSettingsUi();
     }
+    if (typeof mountUsageAnalytics === 'function') mountUsageAnalytics();
     ensureStylesAtEndOfHead();
   }
 

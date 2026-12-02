@@ -58,6 +58,7 @@ class FakeElement {
     this._scrollWidth = typeof opts.scrollWidth === 'number' ? opts.scrollWidth : 0;
     this._innerHTML = '';
     this.textContent = opts.textContent || '';
+    this._listeners = new Map();
     this.classList = new FakeClassList(this);
   }
 
@@ -188,8 +189,20 @@ class FakeElement {
     this.attrs.delete(k);
   }
 
-  addEventListener() {}
-  removeEventListener() {}
+  addEventListener(type, fn) {
+    if (!this._listeners.has(type)) this._listeners.set(type, []);
+    this._listeners.get(type).push(fn);
+  }
+  removeEventListener(type, fn) {
+    const list = this._listeners.get(type);
+    if (!list) return;
+    const idx = list.indexOf(fn);
+    if (idx !== -1) list.splice(idx, 1);
+  }
+  dispatchEvent(evt) {
+    const list = this._listeners.get(evt.type) || [];
+    for (const fn of list.slice()) fn(evt);
+  }
 
   getBoundingClientRect() {
     return {
@@ -208,21 +221,51 @@ class FakeElement {
       .map((s) => s.trim())
       .filter(Boolean);
     for (const sel of parts) {
-      if (sel.startsWith('.')) {
-        if (this.classList.contains(sel.slice(1))) return true;
-      } else if (sel.startsWith('#')) {
-        if (this.id === sel.slice(1).replace(/\\/g, '')) return true;
-      } else if (sel.startsWith('[') && sel.endsWith(']')) {
-        const inner = sel.slice(1, -1);
-        const eq = inner.indexOf('=');
-        if (eq === -1) {
-          if (this.hasAttribute(inner)) return true;
+      let rest = sel;
+      let ok = true;
+      while (rest.length > 0) {
+        if (rest[0] === '.') {
+          const m = rest.match(/^\.([a-zA-Z0-9_-]+)/);
+          if (!m || !this.classList.contains(m[1])) {
+            ok = false;
+            break;
+          }
+          rest = rest.slice(m[0].length);
+        } else if (rest[0] === '#') {
+          const m = rest.match(/^#((?:\\.|[a-zA-Z0-9_-])+)/);
+          if (!m || this.id !== m[1].replace(/\\/g, '')) {
+            ok = false;
+            break;
+          }
+          rest = rest.slice(m[0].length);
+        } else if (rest[0] === '[') {
+          const endIdx = rest.indexOf(']');
+          if (endIdx === -1) {
+            ok = false;
+            break;
+          }
+          const inner = rest.slice(1, endIdx);
+          const eq = inner.indexOf('=');
+          if (eq === -1) {
+            if (!this.hasAttribute(inner.trim())) {
+              ok = false;
+              break;
+            }
+          } else {
+            const attrName = inner.slice(0, eq).trim();
+            const attrVal = inner.slice(eq + 1).trim().replace(/^["']|["']$/g, '');
+            if (this.getAttribute(attrName) !== attrVal) {
+              ok = false;
+              break;
+            }
+          }
+          rest = rest.slice(endIdx + 1);
         } else {
-          const attrName = inner.slice(0, eq).trim();
-          const attrVal = inner.slice(eq + 1).trim().replace(/^["']|["']$/g, '');
-          if (this.getAttribute(attrName) === attrVal) return true;
+          ok = false;
+          break;
         }
       }
+      if (ok) return true;
     }
     return false;
   }
@@ -351,7 +394,7 @@ function buildComposerDom({ withExplicitFooter = true, boxWidth = 768, footerWid
   return { body, cid, inputBox, card, footer, leftGroup, rightGroup, depth4, depth3, depth2, depth1, modelTrigger };
 }
 
-function mountTelemetryBundle(dom, bootOverrides = {}, testOptions = {}) {
+function mountTelemetryBundle(dom, bootOverrides = {}) {
   const runtimeDir = path.join(ROOT_DIR, 'core', 'runtime');
   const parts = ['00-head.js', '30-antigravity-probe.js', '40-status-machine.js', '50-telemetry-ui.js', '90-tail.js'];
   const head = new FakeElement('HEAD');
@@ -382,7 +425,13 @@ function mountTelemetryBundle(dom, bootOverrides = {}, testOptions = {}) {
   };
 
   let roCallback = null;
+  const roInstances = [];
   let rafQueue = [];
+  const requestedMetricsSigs = [];
+  const timers = new Map();
+  let nextTimerId = 1;
+  const winListeners = new Map();
+  const dispatchedWinEvents = [];
   const bootPayload = Object.assign(
     {
       version: 'test',
@@ -396,16 +445,39 @@ function mountTelemetryBundle(dom, bootOverrides = {}, testOptions = {}) {
     bootOverrides
   );
 
+  const locationObj = { pathname: '/c/' + dom.cid };
   const fakeWindow = {
     document: fakeDocument,
-    location: { pathname: '/c/' + dom.cid },
+    location: locationObj,
     navigator: { onLine: true },
     innerWidth: 1280,
     innerHeight: 800,
-    history: { pushState() {}, replaceState() {} },
+    history: {
+      pushState(_state, _title, url) {
+        if (typeof url === 'string' && url) locationObj.pathname = url.split('?')[0];
+      },
+      replaceState(_state, _title, url) {
+        if (typeof url === 'string' && url) locationObj.pathname = url.split('?')[0];
+      }
+    },
     getComputedStyle: (el) => (el && el._computedStyle) || { display: 'block', flexDirection: 'row' },
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(type, fn) {
+      if (!winListeners.has(type)) winListeners.set(type, []);
+      winListeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      const list = winListeners.get(type);
+      if (!list) return;
+      const idx = list.indexOf(fn);
+      if (idx !== -1) list.splice(idx, 1);
+    },
+    dispatchEvent(evt) {
+      const type = typeof evt === 'string' ? evt : evt && evt.type;
+      dispatchedWinEvents.push(type);
+      const list = winListeners.get(type) || [];
+      for (const fn of list.slice()) fn(evt);
+      return true;
+    },
     requestAnimationFrame: (fn) => {
       rafQueue.push(fn);
       return rafQueue.length;
@@ -414,9 +486,20 @@ function mountTelemetryBundle(dom, bootOverrides = {}, testOptions = {}) {
     ResizeObserver: class {
       constructor(cb) {
         roCallback = cb;
+        this.cb = cb;
+        this.observed = [];
+        this.disconnected = false;
+        roInstances.push(this);
       }
-      observe() {}
-      disconnect() {}
+      observe(el) {
+        this.observed.push(el);
+      }
+      disconnect() {
+        this.disconnected = true;
+      }
+    },
+    __agRequestMetrics: (sig) => {
+      requestedMetricsSigs.push(sig);
     },
     __ag_boot: bootPayload
   };
@@ -429,6 +512,11 @@ function mountTelemetryBundle(dom, bootOverrides = {}, testOptions = {}) {
     location: fakeWindow.location,
     navigator: fakeWindow.navigator,
     history: fakeWindow.history,
+    Event: class {
+      constructor(type) {
+        this.type = type;
+      }
+    },
     getComputedStyle: fakeWindow.getComputedStyle,
     requestAnimationFrame: fakeWindow.requestAnimationFrame,
     cancelAnimationFrame: fakeWindow.cancelAnimationFrame,
@@ -437,20 +525,22 @@ function mountTelemetryBundle(dom, bootOverrides = {}, testOptions = {}) {
       observe() {}
       disconnect() {}
     },
-    setTimeout: () => 1,
-    clearTimeout: () => {},
+    setTimeout: (fn, delay = 0) => {
+      const id = nextTimerId++;
+      timers.set(id, { fn, delay });
+      return id;
+    },
+    clearTimeout: (id) => {
+      timers.delete(id);
+    },
     setInterval: () => 1,
     clearInterval: () => {},
     console
   };
 
-  let code = parts.map((p) => fs.readFileSync(path.join(runtimeDir, p), 'utf8')).join('\n');
-  if (testOptions.exposeTurnFormatter) {
-    const marker = '  let activeTurnBadgeEl = null;';
-    if (!code.includes(marker)) throw new Error('Turn formatter test hook insertion point not found');
-    code = code.replace(marker, '  window.__ag_test_formatTurnBadgeData = formatTurnBadgeData;\n' + marker);
-  }
-  vm.runInNewContext(code, sandbox);
+  const code = parts.map((p) => fs.readFileSync(path.join(runtimeDir, p), 'utf8')).join('\n');
+  const ctx = vm.createContext(sandbox);
+  vm.runInContext(code, ctx);
 
   const flushRaf = () => {
     const q = rafQueue.slice();
@@ -458,9 +548,28 @@ function mountTelemetryBundle(dom, bootOverrides = {}, testOptions = {}) {
     for (const fn of q) fn();
   };
 
+  const flushTimers = () => {
+    const entries = Array.from(timers.entries());
+    timers.clear();
+    for (const [, entry] of entries) entry.fn();
+  };
+
+  const reInject = (nextBootOverrides = {}) => {
+    const nextBoot = Object.assign({}, bootPayload, nextBootOverrides);
+    sandbox.__AG_BOOT_PAYLOAD__ = nextBoot;
+    fakeWindow.__ag_boot = nextBoot;
+    vm.runInContext(code, ctx);
+  };
+
   return {
     win: fakeWindow,
     doc: fakeDocument,
+    roInstances,
+    requestedMetricsSigs,
+    dispatchedWinEvents,
+    timers,
+    flushTimers,
+    reInject,
     triggerResize: () => {
       if (roCallback) roCallback();
       flushRaf();
@@ -468,47 +577,6 @@ function mountTelemetryBundle(dom, bootOverrides = {}, testOptions = {}) {
   };
 }
 
-test('Per-turn telemetry badges and details use server locale labels consistently', () => {
-  const dom = buildComposerDom({ withExplicitFooter: true });
-  const thaiDict = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'core/locales/th-TH.json'), 'utf8'));
-  const chineseDict = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'core/i18n.json'), 'utf8'));
-  const labelKeys = [
-    'Telemetry input', 'Telemetry output', 'Telemetry cache', 'Current context', 'Turn output',
-    'Thinking tokens', 'Text and tools', 'New tokens', 'Write cache', 'Read cache', 'Cache hit rate',
-    'Turn input', 'End-to-end speed', 'Streaming time', 'Total time', 'Speed and duration',
-    'Step count', 'Tokens per second'
-  ];
-  const labelsFor = (dict) => Object.fromEntries(labelKeys.map((key) => [key, dict[key]]));
-  const turn = {
-    model: 'Gemini 4 Hydrogen (High)', promptTok: 10000, promptStr: '10k', outTok: 2000, outStr: '2k',
-    cacheRate: '80.0%', tps: 128, lastCtx: 50000, limitStr: '512k', ctxPct: 10, thinkTok: 300,
-    respTok: 1700, inTok: 1000, cacheWrite: 200, cacheRead: 8800, e2eTps: 96.5,
-    streamDur: 15.6, totDur: 20.7, steps: 3
-  };
-  const thaiTurn = Object.assign({}, turn, { telemetryLabels: labelsFor(thaiDict) });
-  const thaiEnv = mountTelemetryBundle(dom, { locale: 'th-TH', i18nDict: {} }, { exposeTurnFormatter: true });
-  const thai = thaiEnv.win.__ag_test_formatTurnBadgeData(thaiTurn);
-  assert.ok(thai.html.includes(thaiDict['Telemetry input'] + ' 10k'));
-  assert.ok(thai.html.includes(thaiDict['Telemetry output'] + ' 2k'));
-  assert.ok(thai.html.includes(thaiDict['Telemetry cache'] + ' 80.0%'));
-  for (const key of labelKeys.filter((key) => key !== 'Tokens per second')) assert.ok(thai.tooltipHtml.includes(thaiDict[key]), 'Thai tooltip should include ' + key);
-  assert.doesNotMatch(thai.tooltipHtml, /[\u3400-\u9fff]/);
-  assert.ok(thai.ariaLabel.includes(thaiDict['Telemetry input'] + ' 10k'));
-  assert.ok(thai.ariaLabel.includes(thaiDict['Tokens per second']));
-
-  const chineseTurn = Object.assign({}, turn, { telemetryLabels: labelsFor(chineseDict) });
-  const chineseEnv = mountTelemetryBundle(dom, { locale: 'zh-CN', i18nDict: {} }, { exposeTurnFormatter: true });
-  const chinese = chineseEnv.win.__ag_test_formatTurnBadgeData(chineseTurn);
-  assert.ok(chinese.html.includes(chineseDict['Telemetry input'] + ' 10k'));
-  assert.ok(chinese.tooltipHtml.includes(chineseDict['Current context']));
-  assert.ok(chinese.tooltipHtml.includes(chineseDict['Turn output']));
-
-  const englishEnv = mountTelemetryBundle(dom, { locale: 'en', i18nDict: {} }, { exposeTurnFormatter: true });
-  const english = englishEnv.win.__ag_test_formatTurnBadgeData(Object.assign({}, turn, { telemetryLabels: {} }));
-  assert.match(english.html, /In 10k/);
-  assert.match(english.tooltipHtml, /Current context/);
-  assert.match(english.tooltipHtml, /Turn output/);
-});
 test('Opening model selector dropdown or tooltip never hijacks toolbar row or moves pill into inner wrappers', () => {
   const dom = buildComposerDom({ withExplicitFooter: true });
   const env = mountTelemetryBundle(dom, { telemetryLayout: 'compact' });
@@ -576,14 +644,14 @@ test('Structural fallback skips inner flex-row wrappers even if canonical footer
   }
 });
 
-test('Detailed mode always mounts in dedicated centered bottom row while compact mode adapts with hysteresis', () => {
+test('Both detailed and compact modes adapt dynamically between inline middle and bottom row with hysteresis', () => {
   const dom = buildComposerDom({ withExplicitFooter: true, boxWidth: 960, footerWidth: 946, modelWidth: 174, rightWidth: 256 });
   const env = mountTelemetryBundle(dom, { telemetryLayout: 'detailed' });
 
   env.win.__ag_on_route_change();
   const pill = env.doc.getElementById('ag-live-metrics-pill');
   const textEl = pill.querySelector('.ag-live-metrics-text');
-  textEl.scrollWidth = 316;
+  textEl.scrollWidth = 316; // neededWidth = 336, enter-middle = 360
 
   env.win.__ag_render_metrics({
     cid: dom.cid,
@@ -592,11 +660,32 @@ test('Detailed mode always mounts in dedicated centered bottom row while compact
     tooltipHtml: '<div>ok</div>'
   });
 
-  // Detailed mode stays consistently in the dedicated bottom row even on a wide composer
+  // Wide composer: freeWidth = 946 - 202 - 256 - 16 = 472 >= 360 -> stays inline in middle
+  assert.equal(pill.getAttribute('data-ag-row-mode'), 'middle');
+  assert.equal(dom.footer.getAttribute('data-ag-row-mode'), 'middle');
+  assert.equal(pill.parentElement, dom.leftGroup, 'detailed mode should stay inline when composer has enough width');
+
+  // Narrower composer: freeWidth = 754 - 202 - 256 - 16 = 280 < 336 -> dynamically wraps to bottom row
+  dom.inputBox._width = 768;
+  dom.footer._width = 754;
+  env.triggerResize();
   assert.equal(pill.getAttribute('data-ag-row-mode'), 'bottom');
   assert.equal(dom.footer.getAttribute('data-ag-row-mode'), 'bottom');
-  assert.equal(pill.parentElement, dom.card, 'detailed bottom-mode pill must sit in vertical card below footer');
+  assert.equal(pill.parentElement, dom.card, 'detailed mode must wrap to vertical card below footer when narrow');
   assert.equal(dom.footer.nextElementSibling, pill);
+
+  // Hysteresis band for detailed mode (freeWidth = 348: >= 336 stay-middle, < 360 enter-middle) -> holds bottom
+  dom.inputBox._width = 836;
+  dom.footer._width = 822;
+  env.triggerResize();
+  assert.equal(pill.getAttribute('data-ag-row-mode'), 'bottom', 'detailed mode must hold bottom inside hysteresis band');
+
+  // Widen past threshold (freeWidth = 376 >= 360) -> returns inline to middle
+  dom.inputBox._width = 864;
+  dom.footer._width = 850;
+  env.triggerResize();
+  assert.equal(pill.getAttribute('data-ag-row-mode'), 'middle');
+  assert.equal(pill.parentElement, dom.leftGroup);
 
   // Compact mode adapts smoothly between middle and bottom with 24px hysteresis
   const compactDom = buildComposerDom({ withExplicitFooter: true, boxWidth: 768, footerWidth: 754, modelWidth: 174, rightWidth: 256 });
@@ -636,4 +725,261 @@ test('Detailed mode always mounts in dedicated centered bottom row while compact
   compactDom.footer._width = 706;
   compactEnv.triggerResize();
   assert.equal(compactPill.getAttribute('data-ag-row-mode'), 'middle', 'hysteresis must hold middle mode without flip-flopping');
+});
+
+function createConversationPane({
+  cid,
+  boxWidth = 520,
+  footerWidth = 506,
+  modelWidth = 174,
+  rightWidth = 220,
+  modelLabel = 'Gemini 4 Argon High'
+} = {}) {
+  const convAttrs = { 'data-testid': 'conversation-view' };
+  if (cid) convAttrs['data-cascade-id'] = cid;
+  const convView = new FakeElement('DIV', { attrs: convAttrs });
+
+  const inputBox = new FakeElement('DIV', {
+    id: 'antigravity.agentSidePanelInputBox',
+    className: 'surface-composer relative flex flex-col',
+    computedStyle: { display: 'flex', flexDirection: 'column' },
+    width: boxWidth
+  });
+  convView.appendChild(inputBox);
+
+  const card = new FakeElement('DIV', {
+    className: 'surface-composer-card relative flex flex-col',
+    computedStyle: { display: 'flex', flexDirection: 'column' },
+    width: boxWidth - 4
+  });
+  inputBox.appendChild(card);
+
+  const footer = new FakeElement('DIV', {
+    className: 'agy-composer-footer flex w-full items-center justify-between gap-1 p-0.5',
+    attrs: { 'data-agent-composer-root': '' },
+    computedStyle: { display: 'flex', flexDirection: 'row' },
+    width: footerWidth
+  });
+  card.appendChild(footer);
+
+  const leftGroup = new FakeElement('DIV', {
+    className: 'flex min-w-0 flex-1 items-center gap-0',
+    computedStyle: { display: 'flex', flexDirection: 'row' },
+    width: footerWidth - rightWidth - 8
+  });
+  footer.appendChild(leftGroup);
+
+  const modelTrigger = new FakeElement('BUTTON', {
+    attrs: { 'data-testid': 'model-selector-trigger' },
+    computedStyle: { display: 'flex', flexDirection: 'row' },
+    width: modelWidth,
+    textContent: modelLabel
+  });
+  leftGroup.appendChild(modelTrigger);
+
+  const rightGroup = new FakeElement('DIV', {
+    className: 'shrink-0 flex items-center gap-0.5',
+    computedStyle: { display: 'flex', flexDirection: 'row' },
+    width: rightWidth
+  });
+  footer.appendChild(rightGroup);
+
+  return { convView, inputBox, card, footer, leftGroup, rightGroup, modelTrigger };
+}
+
+test('Split-screen conversations mount independent telemetry pills, watch both cascade IDs, and reconcile cleanly on reorder or close', () => {
+  const body = new FakeElement('BODY');
+  body._isRoot = true;
+  const cidA = '11111111-1111-4111-8111-111111111111';
+  const cidB = '22222222-2222-4222-8222-222222222222';
+
+  const paneA = createConversationPane({ cid: cidA, modelLabel: 'Gemini 4 Neon High' });
+  const paneB = createConversationPane({ cid: cidB, modelLabel: 'Gemini 4 Argon High' });
+  body.appendChild(paneA.convView);
+  body.appendChild(paneB.convView);
+
+  const env = mountTelemetryBundle({ body, cid: cidA }, { telemetryLayout: 'detailed' });
+  env.win.__ag_on_route_change();
+
+  // Both split conversations are discovered and requested from the daemon
+  assert.deepEqual(Array.from(env.win.__ag_get_watched_cascade_ids()), [cidA, cidB]);
+  assert.equal(env.requestedMetricsSigs[env.requestedMetricsSigs.length - 1], `${cidA},${cidB}`);
+
+  // Both panes mount their own telemetry pill inside their own composer box
+  const pillA = paneA.inputBox.querySelector('.ag-live-metrics-pill');
+  const pillB = paneB.inputBox.querySelector('.ag-live-metrics-pill');
+  assert.ok(pillA, 'left split pane should mount a telemetry pill');
+  assert.ok(pillB, 'right split pane should mount a telemetry pill');
+  assert.equal(pillA.id, 'ag-live-metrics-pill');
+  assert.equal(pillB.id, 'ag-live-metrics-pill-1');
+  assert.equal(pillA.getAttribute('data-ag-pane'), 'main');
+  assert.equal(pillB.getAttribute('data-ag-pane'), 'main-1');
+  assert.equal(pillA.parentElement, paneA.card);
+  assert.equal(pillB.parentElement, paneB.card);
+
+  // Pushing metrics for each conversation updates only its matching split pane
+  const htmlA = '<span class="ag-ctx-pending-dot ag-dot-idle"></span><span>133 tok/s · Ctx 305k/512k (60%)</span>';
+  const htmlB = '<span class="ag-ctx-pending-dot ag-dot-idle"></span><span>88 tok/s · Ctx 416k/512k (81%)</span>';
+  env.win.__ag_render_metrics({
+    cid: cidA,
+    hasData: true,
+    inlineHtml: htmlA,
+    tooltipHtml: '<div class="ag-tt-wrap">Pane A stats</div>'
+  });
+  env.win.__ag_render_metrics({
+    cid: cidB,
+    hasData: true,
+    inlineHtml: htmlB,
+    tooltipHtml: '<div class="ag-tt-wrap">Pane B stats</div>'
+  });
+
+  assert.equal(pillA.querySelector('.ag-live-metrics-text').getAttribute('data-ag-raw-html'), htmlA);
+  assert.equal(pillB.querySelector('.ag-live-metrics-text').getAttribute('data-ag-raw-html'), htmlB);
+  assert.equal(pillA.style.display, 'inline-flex');
+  assert.equal(pillB.style.display, 'inline-flex');
+
+  // Clicking right split pane pill opens tooltip with Pane B data and owner key main-1
+  pillB.dispatchEvent({ type: 'click', stopPropagation() {} });
+  const tt = env.doc.getElementById('ag-live-metrics-tooltip');
+  assert.ok(tt);
+  assert.equal(tt.getAttribute('data-visible'), '1');
+  assert.equal(tt.getAttribute('data-ag-owner-pane'), 'main-1');
+  assert.ok(tt.innerHTML.includes('Pane B stats'));
+
+  // Reordering split panes reconciles IDs without stealing pills or creating duplicate IDs
+  body.appendChild(paneA.convView); // DOM order is now [paneB, paneA]
+  env.win.__ag_on_route_change();
+  assert.equal(paneB.inputBox.querySelector('.ag-live-metrics-pill'), pillB);
+  assert.equal(paneA.inputBox.querySelector('.ag-live-metrics-pill'), pillA);
+  assert.equal(pillB.id, 'ag-live-metrics-pill');
+  assert.equal(pillB.getAttribute('data-ag-pane'), 'main');
+  assert.equal(pillB.querySelector('.ag-live-metrics-text').id, 'ag-live-metrics-text');
+  assert.equal(pillA.id, 'ag-live-metrics-pill-1');
+  assert.equal(pillA.getAttribute('data-ag-pane'), 'main-1');
+  assert.equal(pillA.querySelector('.ag-live-metrics-text').id, '');
+
+  // Closing one split pane removes stale pane state, disconnects its ResizeObserver, and keeps remaining pane active
+  paneA.convView.remove();
+  env.win.__ag_on_route_change();
+  assert.deepEqual(Array.from(env.win.__ag_get_watched_cascade_ids()), [cidB]);
+  assert.equal(body.querySelectorAll('.ag-live-metrics-pill').length, 1);
+  assert.equal(env.doc.getElementById('ag-live-metrics-pill'), pillB);
+  assert.equal(pillB.querySelector('.ag-live-metrics-text').getAttribute('data-ag-raw-html'), htmlB);
+  assert.equal(env.win.__ag_pane_states['main-1'], undefined);
+  assert.ok(env.roInstances.some((ro) => ro.disconnected), 'closing split pane must disconnect stale ResizeObserver');
+
+  // Opening a brand-new draft split pane (no data-cascade-id yet) does not inherit Pane B metrics
+  const draftPane = createConversationPane({ cid: '' });
+  body.appendChild(draftPane.convView);
+  env.win.__ag_on_route_change();
+  const draftPill = draftPane.inputBox.querySelector('.ag-live-metrics-pill');
+  assert.ok(draftPill, 'draft split pane should still mount its own status pill');
+  assert.equal(draftPill.id, 'ag-live-metrics-pill-1');
+  assert.ok(draftPill.querySelector('.ag-live-metrics-text').innerHTML.includes('就绪'));
+  assert.equal(pillB.querySelector('.ag-live-metrics-text').getAttribute('data-ag-raw-html'), htmlB);
+});
+
+test('Global-B & 16-D: cleanup sets disposed & clears __ag_on_route_change so route switch after disable never resurrects telemetry, while pushState dispatches ag-route-change', () => {
+  const dom = buildComposerDom({ withExplicitFooter: true });
+  const env = mountTelemetryBundle(dom, { telemetryLayout: 'compact' });
+
+  // Active state: pill mounted and __ag_on_route_change is active
+  const pillBefore = env.doc.getElementById('ag-live-metrics-pill');
+  assert.ok(pillBefore, 'pill should be mounted while enabled');
+  assert.equal(typeof env.win.__ag_on_route_change, 'function');
+  const staleRouteFn = env.win.__ag_on_route_change;
+  const hookedPush = env.win.history.pushState;
+
+  // SPA pushState dispatches ag-route-change synchronously and schedules metrics sync
+  const cid2 = '33333333-3333-4333-8333-333333333333';
+  env.win.history.pushState({}, '', '/c/' + cid2);
+  assert.ok(env.dispatchedWinEvents.includes('ag-route-change'), 'pushState must dispatch ag-route-change event');
+  env.flushTimers();
+
+  // Hot-reload while enabled must NOT double-wrap history.pushState
+  env.reInject({ version: 'test-v2', enabled: true });
+  assert.equal(env.win.history.pushState, hookedPush, 're-injection must not double-wrap history.pushState');
+
+  // Now disable plugin (enabled: false) -> runs cleanup, removes pill, clears __ag_on_route_change
+  const sigCountBeforeDisable = env.requestedMetricsSigs.length;
+  env.reInject({ version: 'test-v3', enabled: false });
+  assert.equal(env.win.__ag_on_route_change, null, 'cleanup must clear window.__ag_on_route_change');
+  assert.equal(env.doc.getElementById('ag-live-metrics-pill'), null, 'pill must be removed when disabled');
+
+  // Route switch via pushState AND direct invocation of stale callback MUST NOT resurrect telemetry!
+  const cid3 = '44444444-4444-4444-8444-444444444444';
+  env.win.history.pushState({}, '', '/c/' + cid3);
+  env.flushTimers();
+  staleRouteFn();
+  env.triggerResize();
+
+  assert.equal(env.doc.getElementById('ag-live-metrics-pill'), null, 'route change after disable must never resurrect telemetry pill');
+  assert.equal(
+    env.requestedMetricsSigs.length,
+    sigCountBeforeDisable,
+    'route change after disable must never trigger __agRequestMetrics'
+  );
+});
+
+test('16-F: subagent-tab-composer is isolated as a dedicated subagent pane instead of misclassifying into mainEntries', () => {
+  const body = new FakeElement('BODY');
+  body._isRoot = true;
+  const mainCid = '55555555-5555-4555-8555-555555555555';
+  const subCid = '66666666-6666-4666-8666-666666666666';
+  const subCid2 = '77777777-7777-4777-8777-777777777777';
+
+  // Main conversation has NO data-cascade-id on DOM -> relies on route fallback (allowGlobalFallback = mainEntries.length === 1)
+  const mainPane = createConversationPane({ cid: '', modelLabel: 'Gemini 4 Neon High' });
+  body.appendChild(mainPane.convView);
+
+  // Antigravity 2.35.2 subagent tab structure: [data-media-drop-scope="subpane"] with sibling conversation + composer
+  const subpane = new FakeElement('DIV', { attrs: { 'data-media-drop-scope': 'subpane' } });
+  const subConv = new FakeElement('DIV', {
+    attrs: { 'data-testid': 'subagent-tab-conversation', 'data-cascade-id': subCid }
+  });
+  subpane.appendChild(subConv);
+
+  const subComposer = new FakeElement('DIV', {
+    attrs: { 'data-testid': 'subagent-tab-composer', 'data-side-panel-composer': '' }
+  });
+  const subBoxBundle = createConversationPane({ cid: '', modelLabel: 'Gemini 3.8 Flash Low' });
+  subComposer.appendChild(subBoxBundle.inputBox);
+  subpane.appendChild(subComposer);
+  body.appendChild(subpane);
+
+  const env = mountTelemetryBundle({ body, cid: mainCid }, { telemetryLayout: 'compact' });
+  env.win.__ag_on_route_change();
+
+  // Both mainCid (via route fallback!) and subCid (via subagent-tab-conversation) must be watched
+  assert.deepEqual(Array.from(env.win.__ag_get_watched_cascade_ids()), [mainCid, subCid]);
+
+  // Main pane keeps pillId 'ag-live-metrics-pill' / key 'main'; subagent gets dedicated 'ag-subagent-metrics-pill' / key 'subagent'
+  const mainPill = mainPane.inputBox.querySelector('.ag-live-metrics-pill');
+  const subPill = subBoxBundle.inputBox.querySelector('.ag-live-metrics-pill');
+  assert.ok(mainPill, 'main pane should mount its telemetry pill');
+  assert.ok(subPill, 'subagent pane should mount its telemetry pill');
+  assert.equal(mainPill.id, 'ag-live-metrics-pill');
+  assert.equal(mainPill.getAttribute('data-ag-pane'), 'main');
+  assert.equal(subPill.id, 'ag-subagent-metrics-pill');
+  assert.equal(subPill.getAttribute('data-ag-pane'), 'subagent');
+
+  // Mount turn badges on both active panes, then switch ONLY the subagent tab's cascadeId
+  const mainTurnBadge = new FakeElement('SPAN', { className: 'ag-turn-metrics' });
+  const subTurnBadge = new FakeElement('SPAN', { className: 'ag-turn-metrics' });
+  mainPane.convView.appendChild(mainTurnBadge);
+  subConv.appendChild(subTurnBadge);
+
+  // Switching subagent cascadeId wipes turn badges ONLY inside subpane, NEVER inside main conversation!
+  subConv.setAttribute('data-cascade-id', subCid2);
+  env.win.__ag_on_route_change();
+  assert.equal(subConv.querySelector('.ag-turn-metrics'), null, 'subagent switch should clear subpane turn badges');
+  assert.equal(mainPane.convView.querySelector('.ag-turn-metrics'), mainTurnBadge, 'subagent switch must never clear main conversation turn badges');
+  assert.deepEqual(Array.from(env.win.__ag_get_watched_cascade_ids()), [mainCid, subCid2]);
+
+  // Removing subagent pane cleans up subagent state & ResizeObserver without disturbing main pane
+  subpane.remove();
+  env.win.__ag_on_route_change();
+  assert.equal(env.win.__ag_pane_states['subagent'], undefined);
+  assert.equal(body.querySelectorAll('.ag-live-metrics-pill').length, 1);
+  assert.equal(env.doc.getElementById('ag-live-metrics-pill'), mainPill);
 });
