@@ -25,6 +25,14 @@ test('Thai locale dictionary is valid, non-empty, and contains native Thai label
   assert.ok(Object.values(dict).every((value) => typeof value === 'string' && value.length > 0));
 });
 
+test('Thai locale translates core navigation and common developer-tool labels', () => {
+  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'core/locales/th-TH.json'), 'utf8'));
+  for (const key of ['Workspace', 'Workspaces', 'Subagents', 'Skills', 'Plugins', 'Browser Subagent', 'Custom Agents', 'MCP Servers', 'Branch', 'Branches', 'Repositories', 'Organizations', 'Command Palette', 'Terminal', 'Environment', 'Telemetry', 'Coordinators', 'Channels', 'Commit', 'Push']) {
+    assert.match(dict[key], /[\u0e00-\u0e7f]/, key + ' must have a Thai translation');
+    assert.notEqual(dict[key], key, key + ' must not fall back to English');
+  }
+});
+
 test('Thai overrides accept the same exact-key format as the Chinese override file', () => {
   const raw = { exact: { Settings: 'การตั้งค่า', Token: 'Token' }, _comment: 'ignored' };
   assert.deepEqual(normalizeOverrideDict(raw), { Settings: 'การตั้งค่า', Token: 'Token' });
