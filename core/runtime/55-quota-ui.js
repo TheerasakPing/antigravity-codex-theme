@@ -329,6 +329,11 @@
       const mins = Math.max(1, totalMinutes);
       const h = Math.floor(mins / 60);
       const m = mins % 60;
+      if (locale === 'th-TH') {
+        if (h > 0 && m > 0) return 'อีก ' + h + ' ชมฮ๋ ' + m + ' นาที';
+        if (h > 0) return 'อีก ' + h + ' ชมฮ๋';
+        return 'อีก ' + m + ' นาที';
+      }
       if (isZh) {
         if (h > 0 && m > 0) return h + ' 小时 ' + m + ' 分后';
         if (h > 0) return h + ' 小时后';
@@ -518,7 +523,7 @@
       }
 
       function quotaLocale() {
-        return (boot.userConfig && boot.userConfig.locale) || boot.locale || 'zh-CN';
+        return (boot.userConfig && boot.userConfig.locale) || boot.locale || 'th-TH';
       }
 
       function isZhUi() {
@@ -758,9 +763,11 @@
 
       function bucketDisabledAttr(b, isZh) {
         if (!b || !b.disabled) return '';
-        const tip = isZh
-          ? '周限额已耗尽，当前窗口暂不生效'
-          : b.disabledReason || 'Paused while weekly limit is reached';
+        const tip = quotaLocale() === 'th-TH'
+          ? 'โควตารายสัปดาห์เต็มแล้ว'
+          : isZh
+            ? '周限额已耗尽该窗口暂不生效'
+            : b.disabledReason || 'Paused while weekly limit is reached';
         return ' data-disabled="true" title="' + escHtml(tip) + '"';
       }
 
@@ -782,7 +789,7 @@
           escHtml(group.shortLabel) +
           '</span>' +
           '<span class="ag-quota-badge">' +
-          (isZh ? '当前' : 'Active') +
+          (quotaLocale() === 'th-TH' ? 'กำลังใช้งาน' : isZh ? '当前' : 'Active') +
           '</span>' +
           (modelShort
             ? '<span class="ag-quota-hd-model"' +
@@ -1088,7 +1095,7 @@
           .join('');
         return (
           '<span class="ag-quota-badge">' +
-          (isZh ? '当前' : 'Active') +
+          (quotaLocale() === 'th-TH' ? 'กำลังใช้งาน' : isZh ? '当前' : 'Active') +
           '</span><span class="ag-quota-tt-name">' +
           escHtml(active.shortLabel) +
           '</span>' +
@@ -1183,12 +1190,12 @@
         el.setAttribute(
           'title',
           MODULES.usageAnalytics
-            ? isZh
-              ? '点击打开用量与分析'
-              : 'Click to open Usage & Analytics'
-            : isZh
-            ? '点击立即刷新额度'
-            : 'Click to refresh quota'
+            ? quotaLocale() === 'th-TH'
+              ? 'คลิกเพื่อเปิดการใช้งานและการวิเคราะห์'
+              : isZh ? '点击打开用量与分析' : 'Click to open Usage & Analytics'
+            : quotaLocale() === 'th-TH'
+              ? 'คลิกเพื่อรีเฟรชโควตาทันที'
+              : isZh ? '点击立即刷新额度' : 'Click to refresh quota'
         );
         el.innerHTML = buildMainQuotaHtml(lastGroups, activeIdx, currentStyle, otherStyle, modelLabel, isZh, nowMs);
       }

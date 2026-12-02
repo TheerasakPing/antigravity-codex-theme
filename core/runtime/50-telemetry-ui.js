@@ -957,17 +957,20 @@
           inlineTextChanged = true;
         }
       } else if (textEl && !hasInlineData && showPill) {
+        const uiLocale = typeof boot !== 'undefined' && boot.locale ? boot.locale : 'th-TH';
+        const isThai = uiLocale === 'th-TH';
         const fallbackLabel =
           snap.visualState === 'error'
-            ? (snap.chipText || '连接异常')
+            ? (snap.chipText || (isThai ? 'การเชื่อมผิดปกติ' : uiLocale === 'zh-CN' ? '连接异常' : 'Connection error'))
             : snap.visualState === 'slow'
-            ? (snap.chipText || '等待响应...')
+            ? (snap.chipText || (isThai ? 'กำลังรอการตอบกลับ' : uiLocale === 'zh-CN' ? '等待响应...' : 'Waiting for response...'))
             : snap.isExecuting
-            ? (snap.chipText || '生成中...')
-            : '就绪';
+            ? (snap.chipText || (isThai ? 'กำลังประมวล' : uiLocale === 'zh-CN' ? '生成中...' : 'Generating...'))
+            : isThai ? 'พร้อมใช้งาน' : uiLocale === 'zh-CN' ? '就绪' : 'Ready';
+        const safeFallbackLabel = isThai && /[\u3400-\u9fff]/.test(fallbackLabel) ? 'บริการต้นทางส่งข้อความสถานะที่ยังไม่มีคำแปล' : fallbackLabel;
         const fallbackHtml =
           '<span class="ag-ctx-pending-dot ag-dot-idle"></span><span>' +
-          escapeStatusHtml(fallbackLabel) +
+          escapeStatusHtml(safeFallbackLabel) +
           '</span>';
         if (textEl.getAttribute('data-ag-raw-html') !== fallbackHtml) {
           textEl.setAttribute('data-ag-raw-html', fallbackHtml);
@@ -1657,7 +1660,7 @@
             textEl.removeAttribute('data-ag-raw-html');
             textEl.innerHTML =
               '<span class="ag-ctx-pending-dot ag-dot-idle"></span><span>' +
-              (pane.cid ? '读取中...' : '就绪') +
+              (pane.cid ? ((boot.locale || 'th-TH') === 'th-TH' ? 'กำลังอ่าน...' : (boot.locale || 'th-TH') === 'zh-CN' ? '读取中...' : 'Loading...') : ((boot.locale || 'th-TH') === 'th-TH' ? 'พร้อมใช้งาน' : (boot.locale || 'th-TH') === 'zh-CN' ? '就绪' : 'Ready')) +
               '</span>';
           }
         }

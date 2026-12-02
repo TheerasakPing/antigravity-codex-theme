@@ -75,6 +75,33 @@
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     })[c]);
     const num = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
+    const localizeUsageErrorMessage = (value) => {
+      let message = String(value || '').trim();
+      if (locale() !== 'th-TH' || !message) return message;
+      const replacements = [
+        ['Failed to fetch', 'ไม่สามารถเชื่อมต่อเพื่อรับข้อมูลจากบริการได้'],
+        ['Network Error', 'เกิดข้อผิดพลาดของเครือข่าย'],
+        ['Connection refused', 'ปลายทางปฏิเสธการเชื่อมต่อ'],
+        ['Connection reset', 'การเชื่อมถูกรีเซ็ต'],
+        ['timed out', 'การเชื่อมต่อหมดเวลา'],
+        ['连接超时', 'หมดเวลาการเชื่อมต่อ'],
+        ['请求超时', 'คำขอหมดเวลา'],
+        ['认证失败', 'การยืนยันตัวตนไม่สำเร็จ'],
+        ['权限不足', 'สิทธิ์ไม่เพียงพอ'],
+        ['服务不可用', 'บริการไม่พร้อมใช้งาน'],
+        ['模型不可用', 'โมเดลไม่พร้อมใช้งาน'],
+        ['连接失败', 'เชื่อมต่อไม่สำเร็จ'],
+        ['网络错误', 'ข้อผิดพลาดเครือข่าย'],
+        ['请求失败', 'คำขอไม่สำเร็จ'],
+        ['服务器错误', 'เซิร์ฟเวอร์เกิดข้อผิดพลาด']
+      ];
+      for (const [from, to] of replacements) message = message.split(from).join(to);
+      if (/[\u3400-\u9fff]/.test(message)) {
+        const code = message.match(/\b(?:ERR_[A-Z_]+|E[A-Z]{2,}|HTTP\s?\d{3}|[A-Z][A-Z0-9_]{3,})\b/i);
+        return 'บริการต้นทางส่งข้อความสถานะที่ยังไม่มีคำแปล' + (code ? ' (' + code[0] + ')' : '');
+      }
+      return message;
+    };
     const compact = (n) => num(n).toLocaleString(locale(), { notation: 'compact', maximumFractionDigits: 1 });
     const exact = (n) => num(n).toLocaleString(locale(), { maximumFractionDigits: 1 });
     const intFmt = (n) => Math.round(num(n)).toLocaleString(locale());
@@ -316,9 +343,9 @@
               const lvl = disabled ? 'disabled' : pct <= 10 ? 'bad' : pct <= 30 ? 'warn' : 'good';
               const pctCls = disabled ? '' : pct <= 10 ? ' class="is-bad"' : pct <= 30 ? ' class="is-warn"' : '';
               const label = disabled ? (isZhUi() ? name + ' (暂停)' : name + ' (Paused)') : name;
-              const tip = disabled ? ' title="' + esc(isZhUi() ? '周限额已耗尽，当前窗口暂不生效' : (b.disabledReason || 'Paused while weekly limit is reached')) + '"' : '';
+              const tip = disabled ? ' title="' + esc(locale() === 'th-TH' ? 'โควตารายสัปดาห์เต็มแล้ว' : isZhUi() ? '周限额已耗尽该窗口暂不生效' : (b.disabledReason || 'Paused while weekly limit is reached')) + '"' : '';
               let resetText = '—';
-              if (typeof formatQuotaCountdownLabel === 'function') resetText = formatQuotaCountdownLabel(b, isZhUi()) || '—';
+              if (typeof formatQuotaCountdownLabel === 'function') resetText = formatQuotaCountdownLabel(b, isZhUi(), Date.now(), false, locale()) || '—';
               else if (typeof formatQuotaCountdown === 'function') resetText = pct >= 100 ? t('Full', '已满') : t('Resets in ', '距重置 ') + formatQuotaCountdown(b.resetMs, b.remainingFraction);
               return '<div class="ag-ua-q-win' + (disabled ? ' is-disabled' : '') + '"' + tip + '>' +
                 '<div class="ag-ua-q-top"><span>' + esc(label) + '</span><b' + pctCls + '>' + pct + '%</b></div>' +
@@ -1237,7 +1264,7 @@
     }
 
     function getUiLocale() {
-      return boot.locale || 'zh-CN';
+      return boot.locale || 'th-TH';
     }
 
     function isZhUi() {

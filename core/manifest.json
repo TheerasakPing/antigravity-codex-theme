@@ -105,28 +105,28 @@
       "bytes": 20085
     },
     "runtime/50-telemetry-ui.js": {
-      "sha256": "16f3029a0f7a2c16f196162a8c2137ffdc131516b4979c6db660282441daedb9",
-      "bytes": 74208
+      "sha256": "60f518ee67dc1766f5acbd7f563c286f073e3bed49caaa3d1abe55e0f2d7a298",
+      "bytes": 75237
     },
     "runtime/55-quota-ui.js": {
-      "sha256": "1935aa65b68fe083f1b86bdef8ce1987b25977d966281e5d2005ee552a9c84be",
-      "bytes": 52298
+      "sha256": "99cf90eae53b1da2643d81c826267b9c3a7160eeb942e3e1611d688eb9a9d211",
+      "bytes": 53056
     },
     "runtime/60-i18n-engine.js": {
       "sha256": "0bb15c956f6d732dd74cffa180063a6a1deb58c88524533034475b7e13be833e",
       "bytes": 78557
     },
     "runtime/65-activity-view.js": {
-      "sha256": "fdb1c138ea403bd71fe94c5ac5ba2d4e6b7f5f3f83a5a0f50bc866e24c91962f",
+      "sha256": "16aa12a67daf0ae3d338d0bb8c0cdd1e7a078ff0564812ccaa91c1765327f95d",
       "bytes": 95438
     },
     "runtime/68-usage-analytics.js": {
-      "sha256": "a1d1aa9a0017ba5fcde2ddea48dbcab797be809fc409df2fd4184afa2928e04c",
-      "bytes": 73657
+      "sha256": "cb69b7fdfcfa45881dc70d3b4eea931560f9258a7d39951fbda34a92f2df46ed",
+      "bytes": 75846
     },
     "runtime/70-prompt-suggestions.js": {
-      "sha256": "3c79b0f052fb910e48032839b136f50921e433cc334573dba0000ac6eee5e75e",
-      "bytes": 46575
+      "sha256": "bc142f19c4957d6903af90dc852070ac455d9c5fe34f078fdd0529e296bcc908",
+      "bytes": 46808
     },
     "runtime/75-settings-ui.js": {
       "sha256": "b6bbbc82b38debcb70002c065367cc0b463dd2a71181fa450ed1e4a1379cd768",

@@ -363,6 +363,7 @@ test('classifyQuotaLevel, computeQuotaSegments, computeQuotaDotLevels, and norma
   assert.equal(h.formatQuotaCountdownLabel({ resetMs: baseNow + 4 * 86400000, remainingFraction: 0.5 }, false, baseNow, true), 'Mon 08:00');
   assert.equal(h.formatQuotaCountdownLabel({ resetMs: baseNow + 4 * 86400000, remainingFraction: 0.5 }, false, baseNow, false, 'th-TH'), 'รีเซ็ต วันจันทร์ 08:00');
   assert.equal(h.formatQuotaCountdownLabel({ resetMs: baseNow + 3600000, remainingFraction: 1 }, false, baseNow, false, 'th-TH'), 'เต็มแล้ว');
+  assert.equal(h.formatQuotaResetDetail(baseNow + (4 * 60 + 43) * 60000, 0.9, false, baseNow, 'th-TH'), 'อีก 4 ชมฮ๋ 43 นาที');
 
   // hasExpiredQuotaBucket ignores 100% full buckets with stale resetMs, flags <100% buckets past resetMs
   assert.equal(
@@ -548,7 +549,7 @@ test('Assembled quota runtime mounts before settings-button, paints cache + refr
   assert.equal(quotaEl.nextElementSibling, settingsBtn, '#ag-quota must sit right before settings-button');
   assert.ok(quotaEl.innerHTML.includes('Gemini'), 'Secondary pool mini row should show Gemini when Claude is active');
   assert.ok(quotaEl.innerHTML.includes('>5h<') && quotaEl.innerHTML.includes('>7d<'), 'Windows must be labelled 5h / 7d');
-  assert.ok(quotaEl.innerHTML.includes('当前') && quotaEl.innerHTML.includes('Opus 5.5'), 'Active pool header shows badge and model');
+  assert.ok(quotaEl.innerHTML.includes('กำลังใช้งาน') && quotaEl.innerHTML.includes('Opus 5.5'), 'Active pool header shows Thai badge and model');
   assert.ok(quotaEl.innerHTML.includes('90<small>%</small>'), 'Active pool shows exact percentage');
   assert.equal(quotaEl.getAttribute('data-ostyle'), 'lines');
   const foot = metricsTt.querySelector('.ag-quota-tt');
@@ -998,7 +999,7 @@ test('quotaSidebar=false keeps the telemetry panel footer but never mounts the s
   await new Promise((r) => setImmediate(r));
   assert.equal(fakeDoc.getElementById('ag-quota'), null, 'Sidebar block must not mount when quotaSidebar is off');
   const foot = tt.querySelector('.ag-quota-tt');
-  assert.ok(foot && foot.innerHTML.includes('Active') && foot.innerHTML.includes('>5h<'), 'Panel footer still renders');
+  assert.ok(foot && foot.innerHTML.includes('กำลังใช้งาน') && foot.innerHTML.includes('>5h<'), 'Panel footer still renders');
 });
 
 test('gauge style renders enlarged 56x30 SVG arc and high-specificity percentage CSS to avoid 100% overlap (Issue #13)', async () => {
@@ -1323,11 +1324,11 @@ test('Quota-C: formatQuotaCountdownLabel respects compact for <24h and 35-quota.
     'Idle pool header must remain distinct as Gemini'
   );
   assert.ok(
-    quotaEl.innerHTML.includes('<em>14:30 后</em>'),
+    quotaEl.innerHTML.includes('<em>14:30</em>'),
     'Compact style must render concise <24h reset label without 后重置 overflow'
   );
   assert.ok(
-    quotaEl.innerHTML.includes('<em>4:43 后</em>'),
+    quotaEl.innerHTML.includes('<em>4:43</em>'),
     'Rows other-pool style must render concise <24h reset label'
   );
   assert.ok(
