@@ -1162,6 +1162,7 @@ test('Regression: serverUnread mark-as-read, showPriority=false mark-all-read, c
     },
     __AG_BOOT_PAYLOAD__: {
       version: '1.4.2-reg',
+      locale: 'zh-CN',
       platform: 'darwin',
       enabled: true,
       preset: 'codex-dark',

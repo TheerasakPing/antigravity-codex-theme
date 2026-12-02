@@ -128,7 +128,7 @@ function harness({ enabled = true, zh = false } = {}) {
   const allocateTimer = (fn, ms) => { timers.set(++timerSeq, { fn, ms }); return timerSeq; };
   const windowEvents = new Element('window');
   const sandbox = {
-    console, document, ENABLED: true, IS_SWARM_PLUGIN_FRAME: false, MODULES: modules, boot: { modules, userConfig: { modules } },
+    console, document, ENABLED: true, IS_SWARM_PLUGIN_FRAME: false, MODULES: modules, boot: { locale: zh ? 'zh-CN' : 'en-US', modules, userConfig: { modules, locale: zh ? 'zh-CN' : 'en-US' } },
     SELECTORS: {}, CORE_HASH: 'fixture', DAEMON_BOOT_ID: 'test', BUNDLE_BOOT_SEQ: 1, PATCH_VERSION: '1.4.5', DEFAULT_PRESET: 'codex-pure-white', __ag_cleanup_fns: [],
     KeyboardEvent: class { constructor(type) { this.type = type; } }, location: { pathname: '/', search: '?settingsOpen=true' }, navigator: { platform: 'MacIntel' }, URL, URLSearchParams,
     setTimeout: allocateTimer, setInterval: allocateTimer, clearTimeout: id => timers.delete(id), clearInterval: id => timers.delete(id),

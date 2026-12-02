@@ -491,7 +491,7 @@
       }
 
       function uiLocale() {
-        return boot.locale || 'zh-CN';
+        return boot.locale || 'th-TH';
       }
 
       function isZhUi() {

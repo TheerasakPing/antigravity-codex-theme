@@ -914,7 +914,8 @@
             const kbd = document.createElement('kbd');
             kbd.className = 'ag-prompt-ghost-kbd';
             kbd.textContent = 'Tab';
-            kbd.title = MODULES.i18n ? '按 Tab 或 → 填入预测输入' : 'Press Tab or → to accept suggestion';
+            const uiLocale = typeof boot !== 'undefined' && boot.locale ? boot.locale : 'th-TH';
+            kbd.title = uiLocale === 'zh-CN' ? '按 Tab 或 → 填入预测输入' : uiLocale === 'th-TH' ? 'กดแป้น Tab หรือ → เพื่อใช้ข้อความแนะนำ' : 'Press Tab or → to accept suggestion';
             kbd.addEventListener('mousedown', (ev) => {
               ev.preventDefault();
               ev.stopPropagation();

@@ -435,6 +435,7 @@ function mountTelemetryBundle(dom, bootOverrides = {}) {
   const bootPayload = Object.assign(
     {
       version: 'test',
+      locale: 'zh-CN',
       modules: { theme: false, i18n: false, metrics: true, promptSuggestions: false, deadlockHealer: false, zoomShortcuts: false },
       themeMode: 'auto',
       i18nLocale: 'zh-CN',

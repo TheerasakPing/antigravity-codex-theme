@@ -1949,8 +1949,8 @@ test('16-F frontend: subagent-tab-composer is isolated as subagent pane and neve
   for (const fn of h.window.__ag_cleanup_fns) fn();
 });
 
-test('bilingual kbd.title switches between Chinese and English based on MODULES.i18n', () => {
-  // Chinese when MODULES.i18n is true
+test('kbd.title follows the selected locale instead of the i18n module toggle', () => {
+  // Thai is the default when the harness has no explicit locale.
   const hZh = createPromptSuggestionsHarness({ modules: { i18n: true } });
   const paneZh = hZh.makePane({
     cascadeId: 'conv-i18n-zh',
@@ -1962,10 +1962,10 @@ test('bilingual kbd.title switches between Chinese and English based on MODULES.
   hZh.window.__ag_on_prompt_suggestion(hZh.requests[0].reqId, { ok: true, completed: true, suggestion: '下一步' });
   const kbdZh = paneZh.host.querySelector('.ag-prompt-ghost-kbd');
   assert.ok(kbdZh);
-  assert.equal(kbdZh.title, '按 Tab 或 → 填入预测输入');
+  assert.equal(kbdZh.title, 'กดแป้น Tab หรือ → เพื่อใช้ข้อความแนะนำ');
   for (const fn of hZh.window.__ag_cleanup_fns) fn();
 
-  // English when MODULES.i18n is false
+  // English when i18n is disabled and no Thai locale is selected.
   const hEn = createPromptSuggestionsHarness({ modules: { i18n: false } });
   const paneEn = hEn.makePane({
     cascadeId: 'conv-i18n-en',
@@ -1977,6 +1977,6 @@ test('bilingual kbd.title switches between Chinese and English based on MODULES.
   hEn.window.__ag_on_prompt_suggestion(hEn.requests[0].reqId, { ok: true, completed: true, suggestion: 'Run tests' });
   const kbdEn = paneEn.host.querySelector('.ag-prompt-ghost-kbd');
   assert.ok(kbdEn);
-  assert.equal(kbdEn.title, 'Press Tab or → to accept suggestion');
+  assert.equal(kbdEn.title, 'กดแป้น Tab หรือ → เพื่อใช้ข้อความแนะนำ');
   for (const fn of hEn.window.__ag_cleanup_fns) fn();
 });
