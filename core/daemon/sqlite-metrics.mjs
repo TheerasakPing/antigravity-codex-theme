@@ -79,7 +79,7 @@ export function createMetricsReader({ getDatabaseSync, getConfig }) {
     const fallbackLim = cfg.fallbackContextLimit || 256000;
     const telemetryLayout = cfg.telemetryLayout === 'detailed' ? 'detailed' : 'compact';
     const telemetryCacheMode = cfg.telemetryCacheMode === 'step' ? 'step' : 'session';
-    const locale = cfg.locale === 'th-TH' || cfg.locale === 'en' ? cfg.locale : 'zh-CN';
+    const locale = ['th-TH', 'zh-CN', 'en'].includes(cfg.locale) ? cfg.locale : 'th-TH';
     const lsLogFile = extraOpts && typeof extraOpts.lsLogFile === 'string' ? extraOpts.lsLogFile : '';
     const lsSig = extraOpts && typeof extraOpts.lsSig === 'string' ? extraOpts.lsSig : '';
     const sig = "locale:" + locale + "|" + `${rawDbSig}|lim:${manualLim}:${fallbackLim}|ly:${telemetryLayout}:${telemetryCacheMode}${lsSig ? `|ls:${lsSig}` : ''}`;
@@ -308,8 +308,8 @@ export function createMetricsReader({ getDatabaseSync, getConfig }) {
         }
       }
       const contextLimitTokens = manualLim > 0 ? manualLim : nativeContextLimit > 0 ? nativeContextLimit : fallbackLim;
-      const MIN_STREAM_DUR_SEC = 0.12;
-      const MAX_SANITY_STREAM_TPS = 3000;
+      const MIN_STREAM_DUR_SEC = 0.5;
+      const MAX_SANITY_STREAM_TPS = 1000;
       const streamTps = last.stream >= MIN_STREAM_DUR_SEC ? last.outTok / last.stream : 0;
       const e2eTps = last.totDur > 0 ? last.outTok / last.totDur : 0;
       const displayTps = streamTps > 0 && streamTps <= MAX_SANITY_STREAM_TPS ? streamTps : e2eTps;

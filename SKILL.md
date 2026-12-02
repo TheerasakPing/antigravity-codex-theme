@@ -9,8 +9,8 @@ Follow this guide when a user asks you to install, selectively install specific 
 
 > **Platform & Node.js Alignment**:
 > - Minimum Node.js version: **`>= 22.13.0`** (aligned with `package.json`, required for built-in `node:sqlite`).
-> - Supported Antigravity versions: **`2.30.x` – `2.35.1+`** (includes single-icon M1/M2 `--remote-debugging-port=0` opt-in relaunch for `2.33.0+`).
-> - Real-device verified platforms: **macOS, Windows, and Linux desktops** with Antigravity **`2.31.0` / `2.32.1` / `2.33.0` / `2.34.0` / `2.35.1`** (covering macOS `LaunchAgent`, Windows `schtasks` + `.lnk`, and Linux `systemd --user` + `.desktop`), plus GitHub Actions CI (`ubuntu-latest`) for syntax checks and unit tests.
+> - Supported Antigravity versions: **`2.30.x` – `2.36.0+`** (includes single-icon M1/M2 `--remote-debugging-port=0` opt-in relaunch for `2.33.0+`).
+> - Real-device verified platforms: **macOS, Windows, and Linux desktops** with Antigravity **`2.31.0` / `2.32.1` / `2.33.0` / `2.34.0` / `2.35.2` / `2.36.0`** (covering macOS `LaunchAgent`, Windows `schtasks` + `.lnk`, and Linux `systemd --user` + `.desktop`), plus GitHub Actions CI (`ubuntu-latest`) for syntax checks and unit tests.
 
 ## 1. Key Paths & Service Identifiers
 
@@ -31,10 +31,12 @@ Users can install all features or only the modules they request:
 | Feature ID | Config Keys | Purpose |
 | :--- | :--- | :--- |
 | `theme` | `modules.theme` | Codex pure-white light & charcoal-dark themes (`00-base.css`, `10-light-codex.css`, `20-dark-codex.css`, `20-theme-sync.js`, including Swarm iframe sync) |
-| `i18n` | `modules.i18n` | 1,900+ Chinese UI localization entries (`core/i18n.json`, `60-i18n-engine.js`, preserving English model names & reasoning effort labels) |
-| `metrics` | `modules.metrics`, `modules.sshRemote` | 4-state session status indicator (`会话状态`), L1/L2 expandable usage panels, and per-turn footer stats (main conversation, Side Question pane, and opt-in in-memory SSH Remote telemetry via `sshHosts`) |
+| `i18n` | `modules.i18n` | 2,000+ Chinese UI & Electron native right-click context menu localization entries (`core/i18n.json`, `60-i18n-engine.js`, preserving English model names & project/branch/group names) |
+| `metrics` | `modules.metrics`, `modules.quota`, `modules.quotaSidebar`, `modules.sshRemote` | 4-state session status indicator (`会话状态`), L1/L2 expandable usage panels, Ink 5h/7d model quota display with live refresh & passive sync, split-screen multi-conversation stats, Side Question pane, and opt-in in-memory SSH Remote telemetry via `sshHosts` |
 | `fixes` | `modules.deadlockHealer`, `modules.zoomShortcuts` | Settings modal router deadlock fix & `Cmd/Ctrl + -/=/0` zoom shortcuts (`10-guards.js`) |
 | `suggest` | `modules.promptSuggestions` | Opt-in (default `false`) Claude Code-style Ghost Text + `Tab`/`→` prompt suggestions via persistent background `agy` worker (`prompt-suggest.mjs`, `70-prompt-suggestions.js`, `40-prompt-suggestions.css`) |
+| `activity` | `modules.activityView` | Opt-in (default `false`) Codex-style Sidebar Activity View (`⌥⌘U` / `Ctrl+Alt+U`) with 5-state attention grouping, daily timeline, 2-line read-only SQLite previews, and filters (`activity-previews.mjs`, `65-activity-view.js`, `38-activity-view.css`) |
+| `analytics` | `modules.usageAnalytics` | Opt-in (default `false`) standalone local Usage & Analytics multi-chart dashboard in Settings with trends, speed curve, 7×24 & 26w heatmaps, 4 distribution donuts, and paginated per-request trace logs (`usage-analytics.mjs`, `68-usage-analytics.js`, `42-usage-analytics.css`) |
 
 ## 3. Standard & Selective Workflows
 
@@ -59,7 +61,7 @@ node install.mjs update --check
 node install.mjs update
 ```
 Optional flags:
-- `--only theme,i18n,metrics,fixes,suggest`: enable only the specified feature groups (`suggest` is opt-in and off by default unless listed)
+- `--only theme,i18n,metrics,fixes,suggest,activity,analytics`: enable only the specified feature groups (`suggest`, `activity`, and `analytics` are opt-in and off by default unless listed)
 - `--without <features>`: exclude specific feature groups
 - `--minimal`: prune excluded feature files inside `~/.gemini/antigravity/codex-theme/core` and rebuild its manifest
 - `--with-launcher`: (macOS only) optionally create `~/Applications/Antigravity (Codex Theme).app`; by default macOS uses single-icon mode (`single-icon-m2-relay`) with no duplicate app icon
@@ -91,7 +93,7 @@ If `--safe-mode` works cleanly, inspect `~/.gemini/antigravity/codex-theme/user/
 
 ### Configuration Tweaks (Embedded Settings UI or Hot-Reloaded `user/config.json`)
 Users can toggle modules, pick prompt-suggestion models, edit `sshHosts`, trigger manual reload, and check/apply plugin updates visually inside Antigravity under **Settings → Codex Theme** (`设置 → Codex 主题`), or edit `~/.gemini/antigravity/codex-theme/user/config.json`:
-- **Toggle individual modules**: `"modules": { "theme": true, "i18n": true, "metrics": true, "sshRemote": false, "promptSuggestions": false, "deadlockHealer": true, "zoomShortcuts": true, "cdpAutoRelaunch": true }`
+- **Toggle individual modules**: `"modules": { "theme": true, "i18n": true, "metrics": true, "quota": true, "quotaSidebar": true, "usageAnalytics": false, "activityView": false, "sshRemote": false, "promptSuggestions": false, "deadlockHealer": true, "zoomShortcuts": true, "cdpAutoRelaunch": true }`
 - **Enable opt-in prompt suggestions** (zero overhead / no `agy` process when disabled): set `"modules": { "promptSuggestions": true }` (optional `"promptSuggestionModel": "gemini-3.8-flash-low"`)
 - **Enable opt-in SSH Remote telemetry** (reads remote SQLite via read-only `python3` over `ssh`, strips all conversation text remotely, zero local `.db` copy): set `"modules": { "sshRemote": true }` and `"sshHosts": ["your-ssh-host"]`
 - **Switch status bar density**: `"telemetryLayout": "detailed"` (`"compact"` is default)
