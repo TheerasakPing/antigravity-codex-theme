@@ -318,7 +318,7 @@
     return h + ':' + String(m).padStart(2, '0');
   }
 
-  function formatQuotaResetDetail(resetMs, remainingFraction, isZh, nowMs = Date.now()) {
+  function formatQuotaResetDetail(resetMs, remainingFraction, isZh, nowMs = Date.now(), locale = 'en') {
     const frac = Number(remainingFraction);
     if (Number.isFinite(frac) && frac >= 0.9999) return '—';
     if (!Number.isFinite(resetMs) || resetMs <= 0) return '—';
@@ -342,9 +342,10 @@
     const hh = String(d.getHours()).padStart(2, '0');
     const mm = String(d.getMinutes()).padStart(2, '0');
     if (diffMs < 7 * 24 * 3600 * 1000) {
+      const thDays = ["วันอาทิตย์","วันจันทร์","วันอังคาร","วันพุธ","วันพฤหัสบดี","วันศุกร์","วันเสาร์"];
       const zhDays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
       const enDays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-      const wd = (isZh ? zhDays : enDays)[d.getDay()];
+      const wd = (locale === 'th-TH' ? thDays : isZh ? zhDays : enDays)[d.getDay()];
       return wd + ' ' + hh + ':' + mm;
     }
     return d.getMonth() + 1 + '/' + d.getDate() + ' ' + hh + ':' + mm;
@@ -379,11 +380,11 @@
     return s.length > 18 ? s.slice(0, 17) + '…' : s;
   }
 
-  function formatQuotaCountdownLabel(bucket, isZh, nowMs = Date.now(), compact = false) {
+  function formatQuotaCountdownLabel(bucket, isZh, nowMs = Date.now(), compact = false, locale = 'en') {
     if (!bucket) return '';
     const frac = Number(bucket.remainingFraction);
     if (Number.isFinite(frac) && frac >= 0.9999) {
-      return isZh ? '满额' : 'Full';
+      return locale === 'th-TH' ? 'เต็มแล้ว' : isZh ? '满额' : 'Full';
     }
     if (!Number.isFinite(bucket.resetMs) || bucket.resetMs <= 0) return '—';
     const diffMs = bucket.resetMs - nowMs;
@@ -395,12 +396,12 @@
       const m = mins % 60;
       const hhmm = h + ':' + String(m).padStart(2, '0');
       if (compact) return isZh ? hhmm + ' 后' : hhmm;
-      return isZh ? hhmm + ' 后重置' : 'resets ' + hhmm;
+      return locale === 'th-TH' ? 'รีเซ็ต ' + hhmm : isZh ? hhmm + ' 后重置' : 'resets ' + hhmm;
     }
-    const detail = formatQuotaResetDetail(bucket.resetMs, bucket.remainingFraction, isZh, nowMs);
+    const detail = formatQuotaResetDetail(bucket.resetMs, bucket.remainingFraction, isZh, nowMs, locale);
     if (detail === '—') return '—';
     if (compact) return detail;
-    return isZh ? detail + ' 重置' : 'resets ' + detail;
+    return locale === 'th-TH' ? 'รีเซ็ต ' + detail : isZh ? detail + ' 重置' : 'resets ' + detail;
   }
 
   function hasExpiredQuotaBucket(groups, nowMs = Date.now()) {
@@ -516,8 +517,12 @@
           .replace(/"/g, '&quot;');
       }
 
+      function quotaLocale() {
+        return (boot.userConfig && boot.userConfig.locale) || boot.locale || 'zh-CN';
+      }
+
       function isZhUi() {
-        return Boolean(MODULES.i18n);
+        return Boolean(MODULES.i18n) && quotaLocale() === 'zh-CN';
       }
 
       function untapCloudCodeService() {
@@ -797,7 +802,7 @@
             .map((e) => {
               const lvl = bucketLevel(e.b);
               const disAttr = bucketDisabledAttr(e.b, isZh);
-              const t = formatQuotaCountdownLabel(e.b, isZh, nowMs, true);
+              const t = formatQuotaCountdownLabel(e.b, isZh, nowMs, true, quotaLocale());
               if (style === 'rings') {
                 return (
                   '<div class="ag-quota-tile" data-level="' +
@@ -839,7 +844,7 @@
             .map((e) => {
               const lvl = bucketLevel(e.b);
               const disAttr = bucketDisabledAttr(e.b, isZh);
-              const shortT = formatQuotaCountdownLabel(e.b, isZh, nowMs, true);
+              const shortT = formatQuotaCountdownLabel(e.b, isZh, nowMs, true, quotaLocale());
               return (
                 '<div class="ag-quota-crow" data-level="' +
                 lvl +
@@ -878,7 +883,7 @@
               e.b.pct +
               '<small>%</small></b>' +
               '<span class="ag-quota-time">' +
-              escHtml(formatQuotaCountdownLabel(e.b, isZh, nowMs, false)) +
+              escHtml(formatQuotaCountdownLabel(e.b, isZh, nowMs, false, quotaLocale())) +
               '</span></div>' +
               viz(e.b.pct, lvl) +
               '</div>'
@@ -891,13 +896,13 @@
       function buildOtherPoolHtml(group, style, isZh, nowMs) {
         const entries = windowEntries(group);
         const name = '<span class="ag-quota-o-name">' + escHtml(group.shortLabel) + '</span>';
-        const idle = '<em>' + (isZh ? '未在使用' : 'Idle') + '</em>';
+        const idle = '<em>' + (quotaLocale() === 'th-TH' ? 'ไม่ได้ใช้งาน' : isZh ? '未在使用' : 'Idle') + '</em>';
         if (style === 'rings') {
           const items = entries
             .map((e) => {
               const lvl = bucketLevel(e.b);
               const disAttr = bucketDisabledAttr(e.b, isZh);
-              const t = formatQuotaCountdownLabel(e.b, isZh, nowMs, true);
+              const t = formatQuotaCountdownLabel(e.b, isZh, nowMs, true, quotaLocale());
               return (
                 '<div class="ag-quota-o-rcol" data-level="' +
                 lvl +
@@ -929,7 +934,7 @@
             .map((e) => {
               const lvl = bucketLevel(e.b);
               const disAttr = bucketDisabledAttr(e.b, isZh);
-              const tInline = formatQuotaCountdownLabel(e.b, isZh, nowMs, true);
+              const tInline = formatQuotaCountdownLabel(e.b, isZh, nowMs, true, quotaLocale());
               return (
                 '<div class="ag-quota-o-tcol" data-level="' +
                 lvl +
@@ -960,7 +965,7 @@
               const lvl = bucketLevel(e.b);
               const disAttr = bucketDisabledAttr(e.b, isZh);
               const g = buildMiniSegHtml(e.b.pct, lvl);
-              const t = formatQuotaCountdownLabel(e.b, isZh, nowMs, true);
+              const t = formatQuotaCountdownLabel(e.b, isZh, nowMs, true, quotaLocale());
               return (
                 '<div class="ag-quota-o-col" data-level="' +
                 lvl +
@@ -991,7 +996,7 @@
             .map((e) => {
               const lvl = bucketLevel(e.b);
               const disAttr = bucketDisabledAttr(e.b, isZh);
-              const t = formatQuotaCountdownLabel(e.b, isZh, nowMs, true);
+              const t = formatQuotaCountdownLabel(e.b, isZh, nowMs, true, quotaLocale());
               return (
                 '<div class="ag-quota-orow" data-level="' +
                 lvl +
@@ -1015,7 +1020,7 @@
           .map((e) => {
             const lvl = bucketLevel(e.b);
             const disAttr = bucketDisabledAttr(e.b, isZh);
-            const t = formatQuotaCountdownLabel(e.b, isZh, nowMs, true);
+            const t = formatQuotaCountdownLabel(e.b, isZh, nowMs, true, quotaLocale());
             return (
               '<div class="ag-quota-o-col" data-level="' +
               lvl +
