@@ -106,6 +106,14 @@ test('sanitizeConfigPatch validates whitelisted fields and preserves untouched c
   };
 
   const next = sanitizeConfigPatch(baseCfg, {
+    preset: 'codex-dark',
+    commandPaletteShortcut: 'Alt+Shift+P',
+    commandShortcuts: {
+      'toggle-theme': 'Ctrl+Alt+T',
+      'toggle-metrics': 'Ctrl+Alt+T',
+      'toggle-i18n': 'Ctrl+Shift+I',
+      unknownCommand: 'Alt+Shift+X'
+    },
     telemetryLayout: 'detailed',
     telemetryCacheMode: 'invalid-mode',
     promptSuggestionModel: 'gemini-4-neon-xhigh',
@@ -118,7 +126,9 @@ test('sanitizeConfigPatch validates whitelisted fields and preserves untouched c
     }
   });
 
-  assert.equal(next.preset, 'codex-pure-white');
+  assert.equal(next.preset, 'codex-dark');
+  assert.equal(next.commandPaletteShortcut, 'Alt+Shift+P');
+  assert.deepEqual(next.commandShortcuts, { 'toggle-theme': 'Ctrl+Alt+T' }, 'duplicate and unknown shortcuts should be rejected');
   assert.deepEqual(next.themeVars, { '--ag-chat-font-size': '14px' });
   assert.equal(next.telemetryLayout, 'detailed');
   assert.equal(next.telemetryCacheMode, 'session', 'invalid cache mode should be ignored');
@@ -131,8 +141,12 @@ test('sanitizeConfigPatch validates whitelisted fields and preserves untouched c
 
   // Reject unsafe model IDs
   const rejected = sanitizeConfigPatch(next, {
+    commandPaletteShortcut: 'Ctrl+Shift+P',
+    preset: '../unsafe-theme',
     promptSuggestionModel: '--evil; rm -rf /'
   });
+  assert.equal(rejected.preset, 'codex-dark');
+  assert.equal(rejected.commandPaletteShortcut, 'Alt+Shift+P');
   assert.equal(rejected.promptSuggestionModel, 'gemini-4-neon-xhigh');
 });
 
@@ -538,4 +552,15 @@ test('updater validates semver/paths, verifies SHA-256, backs up core/, and pres
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('command palette exposes safe plugin commands and configurable non-native shortcuts', () => {
+  const palette = fs.readFileSync(path.join(ROOT_DIR, 'core/runtime/77-command-palette.js'), 'utf8');
+  const settings = fs.readFileSync(path.join(ROOT_DIR, 'core/runtime/75-settings-ui.js'), 'utf8');
+  assert.match(palette, /Ctrl\+Alt\+P/);
+  assert.match(palette, /toggle-telemetry-layout/);
+  assert.match(palette, /toggle-prompt-suggestions/);
+  assert.match(palette, /data-command-id/);
+  assert.match(settings, /data-command-shortcuts-save/);
+  assert.match(settings, /commandPaletteShortcut/);
 });

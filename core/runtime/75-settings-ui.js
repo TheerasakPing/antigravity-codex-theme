@@ -151,13 +151,37 @@
       let activeDlg = null;
       let activeSidebar = null;
       let boundSidebarClick = null;
+      let promptItems = [];
+      let promptQuery = '';
+      let promptDraft = { id: '', title: '', category: 'ทั่วไป', content: '', tags: '' };
+      let promptBusy = false;
+      let promptNotice = '';
+      let workspaceProfiles = [];
+      let activeWorkspaceProfileId = '';
+      let workspaceProfileDraft = { id: '', name: '', projectId: '', locale: 'th-TH', preset: 'codex-pure-white', telemetryLayout: 'compact', telemetryCacheMode: 'session' };
+      let workspaceProfileBusy = false;
+      let workspaceProfileNotice = '';
+      let messageBookmarks = [];
+      let bookmarkQuery = '';
+      let bookmarkBusy = false;
+      let bookmarkNotice = '';
+      let compatibilityReport = null;
+      let compatibilityBusy = false;
+      let compatibilityNotice = '';
+      let configurationHistoryEntries = [];
+      let configurationHistoryPreview = null;
+      let configurationHistoryBusy = false;
+      let configurationHistoryNotice = '';
 
       const bootUserCfg = boot.userConfig && typeof boot.userConfig === 'object' ? boot.userConfig : {};
       const uiState = {
         config: {
-          locale: bootUserCfg.locale || boot.locale || 'zh-CN',
+          preset: bootUserCfg.preset || boot.preset || 'codex-pure-white',
+          locale: bootUserCfg.locale || boot.locale || 'th-TH',
           telemetryLayout: bootUserCfg.telemetryLayout || boot.telemetryLayout || 'compact',
           telemetryCacheMode: bootUserCfg.telemetryCacheMode || boot.telemetryCacheMode || 'session',
+          commandPaletteShortcut: bootUserCfg.commandPaletteShortcut || 'Ctrl+Alt+P',
+          commandShortcuts: bootUserCfg.commandShortcuts || {},
           promptSuggestionModel: bootUserCfg.promptSuggestionModel || 'gemini-3.8-flash-low',
           sshHosts: Array.isArray(bootUserCfg.sshHosts) ? bootUserCfg.sshHosts.slice() : [],
           modules: Object.assign({}, MODULES, bootUserCfg.modules || {})
@@ -193,7 +217,7 @@
       }
 
       function isZhUi() {
-        return Boolean(uiState.config.modules.i18n) && (uiState.config.locale || 'zh-CN') === 'zh-CN';
+        return Boolean(uiState.config.modules.i18n) && (uiState.config.locale || 'th-TH') === 'zh-CN';
       }
 
       function getStrings() {
@@ -404,6 +428,450 @@
         });
       }
 
+      function getPromptStrings() {
+        const thai = (uiState.config.locale || boot.locale) === 'th-TH';
+        return thai
+          ? {
+              title: 'คลัง Prompt และ Template',
+              hint: 'จัดเก็บ ค้นหา แก้ไข และนำ Prompt กลับมาใช้ได้ โดยข้อมูลอยู่ในโฟลเดอร์ user/',
+              search: 'ค้นหา Prompt...',
+              add: '+ เพิ่ม Prompt',
+              save: 'บันทึก',
+              cancel: 'ยกเลิก',
+              copy: 'คัดลอก',
+              edit: 'แก้ไข',
+              remove: 'ลบ',
+              export: 'ส่งออก',
+              import: 'นำเข้า',
+              titleField: 'ชื่อ Prompt',
+              category: 'หมวดหมู่',
+              tags: 'Tags (คั่นด้วยเครื่องหมายจุลภาค)',
+              content: 'เนื้อหา Prompt / Template',
+              empty: 'ยังไม่มี Prompt เริ่มสร้างรายการแรกได้เลย',
+              saved: 'บันทึก Prompt แล้ว',
+              deleted: 'ลบ Prompt แล้ว',
+              copied: 'คัดลอก Prompt แล้ว',
+              importDone: 'นำเข้า Prompt แล้ว',
+              confirmDelete: 'ต้องการลบ Prompt นี้หรือไม่?',
+              error: 'ดำเนินการไม่สำเร็จ'
+            }
+          : {
+              title: 'Prompt Library & Template Manager',
+              hint: 'Save, search, edit and reuse prompts. Data stays in your user/ folder.',
+              search: 'Search prompts...',
+              add: '+ New prompt',
+              save: 'Save',
+              cancel: 'Cancel',
+              copy: 'Copy',
+              edit: 'Edit',
+              remove: 'Delete',
+              export: 'Export',
+              import: 'Import',
+              titleField: 'Prompt title',
+              category: 'Category',
+              tags: 'Tags (comma separated)',
+              content: 'Prompt / template content',
+              empty: 'No prompts yet. Create your first prompt.',
+              saved: 'Prompt saved',
+              deleted: 'Prompt deleted',
+              copied: 'Prompt copied',
+              importDone: 'Prompts imported',
+              confirmDelete: 'Delete this prompt?',
+              error: 'Operation failed'
+            };
+      }
+
+      async function loadPromptLibrary() {
+        const res = await callDaemonBinding('__agPromptLibrary', { action: 'list' });
+        if (!disposed && res?.ok) {
+          promptItems = Array.isArray(res.prompts) ? res.prompts : [];
+          renderPane();
+        }
+      }
+
+      async function runPromptLibraryAction(action, payload = {}, notice = '') {
+        if (promptBusy) return null;
+        promptBusy = true;
+        renderPane();
+        const res = await callDaemonBinding('__agPromptLibrary', { action, ...payload }, 20000);
+        promptBusy = false;
+        if (disposed) return res;
+        if (res?.ok) {
+          promptItems = Array.isArray(res.prompts) ? res.prompts : promptItems;
+          promptNotice = notice;
+        } else {
+          promptNotice = res?.error || getPromptStrings().error;
+        }
+        renderPane();
+        return res;
+      }
+
+      function renderPromptLibrary() {
+        const s = getPromptStrings();
+        const query = promptQuery.trim().toLocaleLowerCase();
+        const visible = promptItems.filter((item) =>
+          !query || [item.title, item.content, item.category, ...(item.tags || [])].join(' ').toLocaleLowerCase().includes(query)
+        );
+        const cards = visible.map((item) =>
+          '<article class="ag-prompt-card">' +
+            '<div class="ag-prompt-card-main"><strong>' + escHtml(item.title) + '</strong>' +
+            '<span class="ag-prompt-meta">' + escHtml(item.category || '') + (item.tags?.length ? ' · ' + escHtml(item.tags.join(', ')) : '') + '</span>' +
+            '<p>' + escHtml(item.content.slice(0, 180)) + (item.content.length > 180 ? '…' : '') + '</p></div>' +
+            '<div class="ag-prompt-actions">' +
+              '<button type="button" data-prompt-copy="' + escHtml(item.id) + '">' + escHtml(s.copy) + '</button>' +
+              '<button type="button" data-prompt-edit="' + escHtml(item.id) + '">' + escHtml(s.edit) + '</button>' +
+              '<button type="button" data-prompt-delete="' + escHtml(item.id) + '">' + escHtml(s.remove) + '</button>' +
+            '</div></article>'
+        ).join('');
+        return '<section class="ag-prompt-library">' +
+          '<div class="ag-s-section-head"><span class="ag-s-section-title">' + escHtml(s.title) + '</span></div>' +
+          '<div class="ag-s-card ag-prompt-library-card">' +
+            '<p class="ag-s-row-desc">' + escHtml(s.hint) + '</p>' +
+            '<div class="ag-prompt-toolbar">' +
+              '<input id="ag-prompt-search" type="search" value="' + escHtml(promptQuery) + '" placeholder="' + escHtml(s.search) + '" />' +
+              '<button type="button" data-prompt-new>' + escHtml(s.add) + '</button>' +
+              '<button type="button" data-prompt-export>' + escHtml(s.export) + '</button>' +
+              '<button type="button" data-prompt-import>' + escHtml(s.import) + '</button>' +
+              '<input id="ag-prompt-import-file" type="file" accept="application/json,.json" hidden />' +
+            '</div>' +
+            (promptNotice ? '<p class="ag-prompt-notice" role="status">' + escHtml(promptNotice) + '</p>' : '') +
+            (promptBusy ? '<p class="ag-s-row-desc">…</p>' : '') +
+            cards +
+            (!cards ? '<p class="ag-prompt-empty">' + escHtml(s.empty) + '</p>' : '') +
+            '<div class="ag-prompt-editor">' +
+              '<input id="ag-prompt-title" type="text" maxlength="120" value="' + escHtml(promptDraft.title) + '" placeholder="' + escHtml(s.titleField) + '" />' +
+              '<div class="ag-prompt-fields">' +
+                '<input id="ag-prompt-category" type="text" maxlength="60" value="' + escHtml(promptDraft.category) + '" placeholder="' + escHtml(s.category) + '" />' +
+                '<input id="ag-prompt-tags" type="text" maxlength="300" value="' + escHtml(promptDraft.tags) + '" placeholder="' + escHtml(s.tags) + '" />' +
+              '</div>' +
+              '<textarea id="ag-prompt-content" maxlength="20000" rows="5" placeholder="' + escHtml(s.content) + '">' + escHtml(promptDraft.content) + '</textarea>' +
+              '<div class="ag-prompt-editor-actions">' +
+                '<button type="button" data-prompt-save' + (promptBusy ? ' disabled' : '') + '>' + escHtml(s.save) + '</button>' +
+                '<button type="button" data-prompt-cancel>' + escHtml(s.cancel) + '</button>' +
+              '</div>' +
+            '</div>' +
+          '</div></section>';
+      }
+
+      function getCurrentProjectContext() {
+        let projectId = '';
+        try { projectId = new URL(window.location.href).searchParams.get('project') || ''; } catch {}
+        const projectName = document.querySelector('[data-testid="breadcrumb-segment"]')?.textContent?.trim() ||
+          document.querySelector('[data-testid="project-header"]')?.textContent?.trim() || '';
+        return { projectId, projectName };
+      }
+
+      function getWorkspaceProfileStrings() {
+        const thai = (uiState.config.locale || boot.locale) === 'th-TH';
+        return thai
+          ? {
+              title: 'โปรไฟล์ Workspace',
+              hint: 'บันทึกชุดการตั้งค่าตามโปรเจกต์ เลือกใช้เมื่อสลับ Workspace โดยไม่เขียนทับข้อมูลโปรไฟล์อื่น',
+              current: 'โปรเจกต์ปัจจุบัน',
+              name: 'ชื่อโปรไฟล์',
+              projectId: 'Project ID',
+              locale: 'ภาษา',
+              preset: 'ธีม',
+              layout: 'รูปแบบแถบสถานะ',
+              cache: 'ขอบเขตแคช',
+              save: 'บันทึกโปรไฟล์',
+              new: '+ โปรไฟล์ใหม่',
+              apply: 'ใช้โปรไฟล์นี้',
+              edit: 'แก้ไข',
+              delete: 'ลบ',
+              cancel: 'ยกเลิก',
+              active: 'กำลังใช้งาน',
+              none: 'ยังไม่มีโปรไฟล์',
+              confirmDelete: 'ลบโปรไฟล์นี้หรือไม่?',
+              applied: 'ใช้โปรไฟล์แล้ว'
+            }
+          : {
+              title: 'Workspace Profiles',
+              hint: 'Save settings per project and apply a profile when switching workspaces.',
+              current: 'Current project',
+              name: 'Profile name',
+              projectId: 'Project ID',
+              locale: 'Language',
+              preset: 'Theme',
+              layout: 'Status bar layout',
+              cache: 'Cache scope',
+              save: 'Save profile',
+              new: '+ New profile',
+              apply: 'Apply profile',
+              edit: 'Edit',
+              delete: 'Delete',
+              cancel: 'Cancel',
+              active: 'Active',
+              none: 'No profiles yet',
+              confirmDelete: 'Delete this profile?',
+              applied: 'Profile applied'
+            };
+      }
+
+      async function loadWorkspaceProfiles() {
+        const res = await callDaemonBinding('__agWorkspaceProfiles', { action: 'list' });
+        if (!disposed && res?.ok) {
+          workspaceProfiles = Array.isArray(res.profiles) ? res.profiles : [];
+          activeWorkspaceProfileId = res.activeProfileId || '';
+          renderPane();
+        }
+      }
+
+      async function runWorkspaceProfileAction(action, payload = {}) {
+        if (workspaceProfileBusy) return null;
+        workspaceProfileBusy = true;
+        renderPane();
+        const res = await callDaemonBinding('__agWorkspaceProfiles', { action, ...payload }, 20000);
+        workspaceProfileBusy = false;
+        if (disposed) return res;
+        if (res?.ok) {
+          workspaceProfiles = Array.isArray(res.profiles) ? res.profiles : workspaceProfiles;
+          activeWorkspaceProfileId = res.activeProfileId || '';
+          workspaceProfileNotice = '';
+        } else {
+          workspaceProfileNotice = res?.error || 'Workspace profile operation failed';
+        }
+        renderPane();
+        return res;
+      }
+
+      function renderWorkspaceProfiles() {
+        const s = getWorkspaceProfileStrings();
+        const current = getCurrentProjectContext();
+        const matching = workspaceProfiles.filter((profile) => profile.projectId && profile.projectId === current.projectId);
+        const cards = workspaceProfiles.map((profile) =>
+          '<article class="ag-profile-card">' +
+            '<div class="ag-profile-main"><strong>' + escHtml(profile.name) + '</strong>' +
+            '<span class="ag-prompt-meta">' + escHtml(profile.projectId || 'Global profile') +
+              (profile.id === activeWorkspaceProfileId ? ' · ' + escHtml(s.active) : '') + '</span></div>' +
+            '<div class="ag-prompt-actions">' +
+              '<button type="button" data-profile-apply="' + escHtml(profile.id) + '">' + escHtml(s.apply) + '</button>' +
+              '<button type="button" data-profile-edit="' + escHtml(profile.id) + '">' + escHtml(s.edit) + '</button>' +
+              '<button type="button" data-profile-delete="' + escHtml(profile.id) + '">' + escHtml(s.delete) + '</button>' +
+            '</div></article>'
+        ).join('');
+        return '<section class="ag-workspace-profiles">' +
+          '<div class="ag-s-section-head"><span class="ag-s-section-title">' + escHtml(s.title) + '</span></div>' +
+          '<div class="ag-s-card ag-profile-library-card">' +
+            '<p class="ag-s-row-desc">' + escHtml(s.hint) + '</p>' +
+            '<div class="ag-profile-current"><strong>' + escHtml(s.current) + ':</strong> ' +
+              escHtml(current.projectName || '—') + ' <span class="ag-prompt-meta">' + escHtml(current.projectId || 'Project ID unavailable') + '</span>' +
+              (matching.length ? ' · ' + matching.length + ' matching' : '') + '</div>' +
+            '<div class="ag-prompt-toolbar"><button type="button" data-profile-new>' + escHtml(s.new) + '</button></div>' +
+            (workspaceProfileNotice ? '<p class="ag-prompt-notice" role="status">' + escHtml(workspaceProfileNotice) + '</p>' : '') +
+            (workspaceProfileBusy ? '<p class="ag-s-row-desc">…</p>' : '') +
+            (cards || '<p class="ag-prompt-empty">' + escHtml(s.none) + '</p>') +
+            '<div class="ag-prompt-editor">' +
+              '<input id="ag-profile-name" maxlength="80" value="' + escHtml(workspaceProfileDraft.name) + '" placeholder="' + escHtml(s.name) + '" />' +
+              '<input id="ag-profile-project" maxlength="128" value="' + escHtml(workspaceProfileDraft.projectId) + '" placeholder="' + escHtml(s.projectId) + '" />' +
+              '<div class="ag-prompt-fields">' +
+                '<label>' + escHtml(s.locale) + '<select id="ag-profile-locale">' +
+                  '<option value="th-TH"' + (workspaceProfileDraft.locale === 'th-TH' ? ' selected' : '') + '>ไทย</option>' +
+                  '<option value="en"' + (workspaceProfileDraft.locale === 'en' ? ' selected' : '') + '>English</option>' +
+                  '<option value="zh-CN"' + (workspaceProfileDraft.locale === 'zh-CN' ? ' selected' : '') + '>简体中文</option>' +
+                '</select></label>' +
+                '<label>' + escHtml(s.preset) + '<select id="ag-profile-preset">' +
+                  '<option value="codex-pure-white"' + (workspaceProfileDraft.preset === 'codex-pure-white' ? ' selected' : '') + '>Codex Light</option>' +
+                  '<option value="codex-dark"' + (workspaceProfileDraft.preset === 'codex-dark' ? ' selected' : '') + '>Codex Dark</option>' +
+                '</select></label>' +
+                '<label>' + escHtml(s.layout) + '<select id="ag-profile-layout">' +
+                  '<option value="compact"' + (workspaceProfileDraft.telemetryLayout === 'compact' ? ' selected' : '') + '>Compact</option>' +
+                  '<option value="detailed"' + (workspaceProfileDraft.telemetryLayout === 'detailed' ? ' selected' : '') + '>Detailed</option>' +
+                '</select></label>' +
+                '<label>' + escHtml(s.cache) + '<select id="ag-profile-cache">' +
+                  '<option value="session"' + (workspaceProfileDraft.telemetryCacheMode === 'session' ? ' selected' : '') + '>Session</option>' +
+                  '<option value="step"' + (workspaceProfileDraft.telemetryCacheMode === 'step' ? ' selected' : '') + '>Step</option>' +
+                '</select></label>' +
+              '</div>' +
+              '<div class="ag-prompt-editor-actions"><button type="button" data-profile-save>' + escHtml(s.save) + '</button>' +
+                '<button type="button" data-profile-cancel>' + escHtml(s.cancel) + '</button></div>' +
+          '</div></div></section>';
+      }
+
+      function renderCommandShortcutManager() {
+        const thai = (uiState.config.locale || 'th-TH') === 'th-TH';
+        const s = thai
+          ? { title: 'Command Palette และตัวจัดการ Shortcut', hint: 'ใช้ Ctrl+Alt+P เพื่อเปิดชุดคำสั่ง และกำหนดปุ่มลัดของคำสั่งแต่ละรายการได้', palette: 'ปุ่มเปิด Command Palette', save: 'บันทึก Shortcut', empty: 'เว้นว่างเพื่อไม่กำหนดปุ่มลัด' }
+          : { title: 'Command Palette & Shortcut Manager', hint: 'Press Ctrl+Alt+P to open the palette and assign shortcuts to individual commands.', palette: 'Command Palette shortcut', save: 'Save shortcuts', empty: 'Leave blank to disable a shortcut' };
+        const commands = [
+          ['toggle-theme', thai ? 'สลับธีม' : 'Toggle theme'],
+          ['toggle-telemetry-layout', thai ? 'สลับรูปแบบ Telemetry' : 'Toggle telemetry layout'],
+          ['toggle-cache-mode', thai ? 'สลับขอบเขตแคช' : 'Toggle cache scope'],
+          ['toggle-i18n', thai ? 'สลับการแปลภาษา' : 'Toggle localization'],
+          ['toggle-metrics', thai ? 'สลับ Telemetry' : 'Toggle telemetry'],
+          ['toggle-prompt-suggestions', thai ? 'สลับ Prompt Suggestions' : 'Toggle prompt suggestions'],
+          ['refresh-telemetry', thai ? 'รีเฟรช Telemetry' : 'Refresh telemetry']
+        ];
+        const current = uiState.config.commandShortcuts || {};
+        return '<section class="ag-command-shortcut-manager"><div class="ag-s-section-head"><span class="ag-s-section-title">' + escHtml(s.title) + '</span></div>' +
+          '<div class="ag-s-card ag-command-shortcut-card"><p class="ag-s-row-desc">' + escHtml(s.hint) + '</p>' +
+          '<label class="ag-command-palette-hotkey">' + escHtml(s.palette) +
+            '<select id="ag-command-palette-hotkey">' +
+              '<option value="Ctrl+Alt+P"' + ((uiState.config.commandPaletteShortcut || 'Ctrl+Alt+P') === 'Ctrl+Alt+P' ? ' selected' : '') + '>Ctrl+Alt+P</option>' +
+              '<option value="Alt+Shift+P"' + (uiState.config.commandPaletteShortcut === 'Alt+Shift+P' ? ' selected' : '') + '>Alt+Shift+P</option>' +
+              '<option value="Ctrl+Shift+Alt+P"' + (uiState.config.commandPaletteShortcut === 'Ctrl+Shift+Alt+P' ? ' selected' : '') + '>Ctrl+Shift+Alt+P</option>' +
+            '</select></label>' +
+          '<div class="ag-command-shortcut-grid">' + commands.map(([id, label]) =>
+            '<label>' + escHtml(label) + '<input id="ag-cmd-shortcut-' + id + '" type="text" maxlength="24" value="' + escHtml(current[id] || '') + '" placeholder="' + escHtml(s.empty) + '" /></label>'
+          ).join('') + '</div>' +
+          '<div class="ag-prompt-editor-actions"><button type="button" data-command-shortcuts-save>' + escHtml(s.save) + '</button></div></div></section>';
+      }
+
+      async function loadMessageBookmarks() {
+        const res = await callDaemonBinding('__agMessageBookmarks', { action: 'list' });
+        if (!disposed && res?.ok) {
+          messageBookmarks = Array.isArray(res.bookmarks) ? res.bookmarks : [];
+          renderPane();
+        }
+      }
+
+      async function runBookmarkAction(action, payload = {}) {
+        if (bookmarkBusy) return null;
+        bookmarkBusy = true;
+        renderPane();
+        const res = await callDaemonBinding('__agMessageBookmarks', { action, ...payload }, 20000);
+        bookmarkBusy = false;
+        if (disposed) return res;
+        if (res?.ok) {
+          if (Array.isArray(res.bookmarks)) messageBookmarks = res.bookmarks;
+          bookmarkNotice = '';
+        } else {
+          bookmarkNotice = res?.error || 'Bookmark operation failed';
+        }
+        renderPane();
+        return res;
+      }
+
+      function renderMessageBookmarks() {
+        const thai = (uiState.config.locale || 'th-TH') === 'th-TH';
+        const s = thai
+          ? { title: 'ข้อความที่บันทึกไว้', hint: 'บันทึกข้อความไว้ในเครื่องนี้เท่านั้น และส่งออกเป็น Markdown หรือ JSON ได้', search: 'ค้นหาข้อความที่บันทึก...', empty: 'ยังไม่มีข้อความที่บันทึก', exportMd: 'ส่งออก Markdown', exportJson: 'ส่งออก JSON', remove: 'ลบ' }
+          : { title: 'Message Bookmarks & Export', hint: 'Bookmarks are stored locally on this device. Export as Markdown or JSON.', search: 'Search saved messages...', empty: 'No saved messages yet', exportMd: 'Export Markdown', exportJson: 'Export JSON', remove: 'Delete' };
+        const query = bookmarkQuery.trim().toLocaleLowerCase();
+        const visible = messageBookmarks.filter((item) =>
+          !query || [item.title, item.snippet, item.content, item.role].join(' ').toLocaleLowerCase().includes(query)
+        );
+        const cards = visible.map((item) =>
+          '<article class="ag-bookmark-card"><div class="ag-bookmark-main"><strong>' +
+          escHtml(item.title || item.role) + '</strong><span class="ag-prompt-meta">' +
+          escHtml(item.role + ' · ' + item.conversationId) + '</span><p>' +
+          escHtml(item.snippet || item.content.slice(0, 240)) + '</p></div>' +
+          '<div class="ag-prompt-actions"><button type="button" data-bookmark-export-one="' + escHtml(item.id) + '">' +
+          (thai ? 'ส่งออก' : 'Export') + '</button><button type="button" data-bookmark-delete="' +
+          escHtml(item.id) + '">' + escHtml(s.remove) + '</button></div></article>'
+        ).join('');
+        return '<section class="ag-message-bookmarks"><div class="ag-s-section-head"><span class="ag-s-section-title">' +
+          escHtml(s.title) + '</span></div><div class="ag-s-card ag-bookmark-library-card"><p class="ag-s-row-desc">' +
+          escHtml(s.hint) + '</p><div class="ag-prompt-toolbar"><input id="ag-bookmark-search" type="search" value="' +
+          escHtml(bookmarkQuery) + '" placeholder="' + escHtml(s.search) + '" />' +
+          '<button type="button" data-bookmark-export-md>' + escHtml(s.exportMd) + '</button>' +
+          '<button type="button" data-bookmark-export-json>' + escHtml(s.exportJson) + '</button></div>' +
+          (bookmarkNotice ? '<p class="ag-prompt-notice" role="status">' + escHtml(bookmarkNotice) + '</p>' : '') +
+          (bookmarkBusy ? '<p class="ag-s-row-desc">…</p>' : '') +
+          (cards || '<p class="ag-prompt-empty">' + escHtml(s.empty) + '</p>') +
+          '</div></section>';
+      }
+
+      async function runCompatibilityInspection() {
+        if (compatibilityBusy) return;
+        compatibilityBusy = true;
+        compatibilityNotice = '';
+        renderPane();
+        const res = await callDaemonBinding('__agCompatibilityInspect', {}, 30000);
+        compatibilityBusy = false;
+        if (disposed) return;
+        if (res?.ok) compatibilityReport = res;
+        else compatibilityNotice = res?.error || 'Compatibility inspection failed';
+        renderPane();
+      }
+
+      function renderCompatibilityInspector() {
+        const thai = (uiState.config.locale || 'th-TH') === 'th-TH';
+        const s = thai
+          ? { title: 'ตรวจสอบความเข้ากันได้ของ Modules', hint: 'ตรวจสอบไฟล์ Manifest, เวอร์ชัน Node.js, โมดูลที่เปิดใช้งาน, ลำดับ Runtime และข้อมูลผู้ใช้ โดยไม่แก้ไขไฟล์', run: 'เริ่มตรวจสอบ', empty: 'ยังไม่ได้ตรวจสอบ', passed: 'ผ่าน', warnings: 'คำเตือน', errors: 'ข้อผิดพลาด' }
+          : { title: 'Module Compatibility Inspector', hint: 'Checks manifest integrity, Node.js, enabled modules, runtime order and user data without changing files.', run: 'Run inspection', empty: 'Not inspected yet', passed: 'Passed', warnings: 'Warnings', errors: 'Errors' };
+        const checks = compatibilityReport?.checks || [];
+        const rows = checks.map((item) =>
+          '<article class="ag-compat-check is-' + escHtml(item.severity) + '">' +
+            '<div><strong>' + escHtml(item.title) + '</strong><p>' + escHtml(item.detail) + '</p>' +
+            (item.remediation ? '<small>' + escHtml(item.remediation) + '</small>' : '') + '</div>' +
+            '<span>' + escHtml(item.severity.toUpperCase()) + '</span></article>'
+        ).join('');
+        const summary = compatibilityReport?.summary;
+        return '<section class="ag-compatibility-inspector"><div class="ag-s-section-head"><span class="ag-s-section-title">' +
+          escHtml(s.title) + '</span></div><div class="ag-s-card ag-compatibility-card"><p class="ag-s-row-desc">' +
+          escHtml(s.hint) + '</p><div class="ag-prompt-toolbar"><button type="button" data-compatibility-run' +
+          (compatibilityBusy ? ' disabled' : '') + '>' + (compatibilityBusy ? '…' : escHtml(s.run)) + '</button></div>' +
+          (compatibilityNotice ? '<p class="ag-prompt-notice" role="status">' + escHtml(compatibilityNotice) + '</p>' : '') +
+          (summary ? '<div class="ag-compat-summary"><span>' + escHtml(s.passed) + ': ' + summary.passed +
+            '</span><span>' + escHtml(s.warnings) + ': ' + summary.warnings + '</span><span>' +
+            escHtml(s.errors) + ': ' + summary.errors + '</span></div>' : '') +
+          (rows || '<p class="ag-prompt-empty">' + escHtml(s.empty) + '</p>') +
+          '</div></section>';
+      }
+
+      async function loadConfigurationHistory() {
+        const res = await callDaemonBinding('__agConfigurationHistory', { action: 'list' });
+        if (!disposed && res?.ok) {
+          configurationHistoryEntries = Array.isArray(res.entries) ? res.entries : [];
+          renderPane();
+        }
+      }
+
+      async function runConfigurationHistoryAction(action, payload = {}) {
+        if (configurationHistoryBusy) return null;
+        configurationHistoryBusy = true;
+        renderPane();
+        const res = await callDaemonBinding('__agConfigurationHistory', { action, ...payload }, 30000);
+        configurationHistoryBusy = false;
+        if (disposed) return res;
+        if (res?.ok) {
+          if (action === 'preview') configurationHistoryPreview = res;
+          if (action === 'restore') {
+            configurationHistoryPreview = null;
+            applyRemoteState(res, true);
+            configurationHistoryNotice = 'Configuration restored';
+          } else if (action === 'snapshot') {
+            configurationHistoryNotice = 'Snapshot created';
+          }
+          if (Array.isArray(res.entries)) configurationHistoryEntries = res.entries;
+          loadConfigurationHistory();
+        } else {
+          configurationHistoryNotice = res?.error || 'Configuration history operation failed';
+        }
+        renderPane();
+        return res;
+      }
+
+      function renderConfigurationHistory() {
+        const thai = (uiState.config.locale || 'th-TH') === 'th-TH';
+        const s = thai
+          ? { title: 'ประวัติการตั้งค่า', hint: 'บันทึกเฉพาะค่าที่ระบบจัดการ ไม่รวมข้อมูลลับหรือคีย์ที่ไม่รู้จัก การกู้คืนจะไม่เขียนทับค่าที่อยู่นอกขอบเขตนี้', snapshot: 'สร้าง Snapshot', empty: 'ยังไม่มีประวัติการตั้งค่า', preview: 'ดูความแตกต่าง', restore: 'กู้คืน', confirm: 'ยืนยันการกู้คืนการตั้งค่าจาก Snapshot นี้หรือไม่?', noChanges: 'ไม่มีค่าที่แตกต่าง', current: 'ปัจจุบัน', saved: 'ใน Snapshot' }
+          : { title: 'Configuration History', hint: 'Stores only managed settings, not unknown fields or secrets. Restore preserves unrelated user data.', snapshot: 'Create snapshot', empty: 'No configuration history yet', preview: 'Preview changes', restore: 'Restore', confirm: 'Restore configuration from this snapshot?', noChanges: 'No differences', current: 'Current', saved: 'In snapshot' };
+        const rows = configurationHistoryEntries.map((entry) =>
+          '<article class="ag-history-entry"><div><strong>' + escHtml(entry.createdAt) + '</strong><span class="ag-prompt-meta">' +
+          escHtml(entry.source + ' · ' + (entry.summary || []).join(', ')) + '</span></div><div class="ag-prompt-actions">' +
+          '<button type="button" data-history-preview="' + escHtml(entry.id) + '">' + escHtml(s.preview) + '</button>' +
+          '<button type="button" data-history-restore="' + escHtml(entry.id) + '">' + escHtml(s.restore) + '</button></div></article>'
+        ).join('');
+        const previewRows = configurationHistoryPreview?.changes?.length
+          ? configurationHistoryPreview.changes.map((change) =>
+              '<div class="ag-history-diff"><strong>' + escHtml(change.key) + '</strong>' +
+              '<div><small>' + escHtml(s.current) + '</small><code>' + escHtml(JSON.stringify(change.current)) + '</code></div>' +
+              '<div><small>' + escHtml(s.saved) + '</small><code>' + escHtml(JSON.stringify(change.restore)) + '</code></div></div>'
+            ).join('')
+          : configurationHistoryPreview ? '<p class="ag-prompt-empty">' + escHtml(s.noChanges) + '</p>' : '';
+        return '<section class="ag-configuration-history"><div class="ag-s-section-head"><span class="ag-s-section-title">' +
+          escHtml(s.title) + '</span></div><div class="ag-s-card ag-history-card"><p class="ag-s-row-desc">' +
+          escHtml(s.hint) + '</p><div class="ag-prompt-toolbar"><button type="button" data-history-snapshot' +
+          (configurationHistoryBusy ? ' disabled' : '') + '>' + escHtml(s.snapshot) + '</button></div>' +
+          (configurationHistoryNotice ? '<p class="ag-prompt-notice" role="status">' + escHtml(configurationHistoryNotice) + '</p>' : '') +
+          (configurationHistoryBusy ? '<p class="ag-s-row-desc">…</p>' : '') +
+          (rows || '<p class="ag-prompt-empty">' + escHtml(s.empty) + '</p>') +
+          (previewRows ? '<div class="ag-history-preview">' + previewRows + '</div>' : '') +
+          '</div></section>';
+      }
+
       window.__ag_on_settings_state = (reqId, payload) => {
         if (disposed) return;
         const cb = pendingReqs.get(reqId);
@@ -417,9 +885,12 @@
         if (!res || !res.ok) return;
         if (res.config) {
           uiState.config = {
-            locale: res.config.locale || uiState.config.locale || 'zh-CN',
+            preset: res.config.preset || uiState.config.preset || 'codex-pure-white',
+            locale: res.config.locale || uiState.config.locale || 'th-TH',
             telemetryLayout: res.config.telemetryLayout || uiState.config.telemetryLayout,
             telemetryCacheMode: res.config.telemetryCacheMode || uiState.config.telemetryCacheMode,
+            commandPaletteShortcut: res.config.commandPaletteShortcut || uiState.config.commandPaletteShortcut || 'Ctrl+Alt+P',
+            commandShortcuts: res.config.commandShortcuts || uiState.config.commandShortcuts || {},
             promptSuggestionModel: res.config.promptSuggestionModel || uiState.config.promptSuggestionModel,
             sshHosts: Array.isArray(res.config.sshHosts) ? res.config.sshHosts.slice() : uiState.config.sshHosts,
             modules: Object.assign({}, uiState.config.modules, res.config.modules || {})
@@ -1200,9 +1671,9 @@
           '<div class="ag-s-row-info"><label class="ag-s-row-label" for="ag-s-locale">' + escHtml(s.localeLbl) + '</label>' +
           '<div class="ag-s-row-desc">' + escHtml(s.localeDesc) + '</div></div>' +
           '<select id="ag-s-locale" data-bind-locale="1" aria-label="Interface language" style="min-width:150px;max-width:190px;padding:7px 10px;border:1px solid var(--ag-s-border, #8885);border-radius:8px;background:var(--vscode-dropdown-background, var(--ag-s-card-bg, transparent));color:inherit">' +
-          '<option value="en" ' + ((cfg.locale || 'zh-CN') === 'en' ? 'selected' : '') + '>English</option>' +
-          '<option value="zh-CN" ' + ((cfg.locale || 'zh-CN') === 'zh-CN' ? 'selected' : '') + '>简体中文</option>' +
-          '<option value="th-TH" ' + ((cfg.locale || 'zh-CN') === 'th-TH' ? 'selected' : '') + '>ไทย</option>' +
+          '<option value="en" ' + ((cfg.locale || 'th-TH') === 'en' ? 'selected' : '') + '>English</option>' +
+          '<option value="zh-CN" ' + ((cfg.locale || 'th-TH') === 'zh-CN' ? 'selected' : '') + '>简体中文</option>' +
+          '<option value="th-TH" ' + ((cfg.locale || 'th-TH') === 'th-TH' ? 'selected' : '') + '>ไทย</option>' +
           '</select></div>' +
           '<div class="ag-s-row"><div class="ag-s-row-main">' +
           '<div class="ag-s-row-info"><label class="ag-s-row-label" for="ag-s-sw-metrics">'
@@ -1372,6 +1843,12 @@
           '</div></div>' +
           '</div>' +
           '</div>' +
+          renderPromptLibrary() +
+          renderWorkspaceProfiles() +
+          renderCommandShortcutManager() +
+          renderMessageBookmarks() +
+          renderCompatibilityInspector() +
+          renderConfigurationHistory() +
           // Group 4: Plugin Version & Updates
           (() => {
             const u = uiState.update || {};
@@ -1549,10 +2026,47 @@
       }
 
       function bindPaneEvents(pane) {
+        pane.addEventListener('input', (ev) => {
+          const search = ev.target && ev.target.closest ? ev.target.closest('#ag-prompt-search') : null;
+          if (search) {
+            promptQuery = search.value;
+            const query = promptQuery.trim().toLocaleLowerCase();
+            pane.querySelectorAll('.ag-prompt-card').forEach((card) => {
+              card.hidden = Boolean(query) && !card.textContent.toLocaleLowerCase().includes(query);
+            });
+          }
+          const bookmarkSearch = ev.target && ev.target.closest ? ev.target.closest('#ag-bookmark-search') : null;
+          if (bookmarkSearch) {
+            bookmarkQuery = bookmarkSearch.value;
+            const query = bookmarkQuery.trim().toLocaleLowerCase();
+            pane.querySelectorAll('.ag-bookmark-card').forEach((card) => {
+              card.hidden = Boolean(query) && !card.textContent.toLocaleLowerCase().includes(query);
+            });
+          }
+        });
+
         pane.addEventListener('change', (ev) => {
+          const importFile = ev.target && ev.target.closest ? ev.target.closest('#ag-prompt-import-file') : null;
+          if (importFile && importFile.files && importFile.files[0]) {
+            const file = importFile.files[0];
+            const reader = new FileReader();
+            reader.onload = () => {
+              try {
+                const parsed = JSON.parse(String(reader.result || '{}'));
+                const prompts = Array.isArray(parsed) ? parsed : parsed.prompts;
+                runPromptLibraryAction('import', { prompts }, getPromptStrings().importDone);
+              } catch {
+                promptNotice = 'Invalid JSON file';
+                renderPane();
+              }
+            };
+            reader.readAsText(file);
+            importFile.value = '';
+            return;
+          }
           const localeSelect = ev.target && ev.target.closest ? ev.target.closest('select[data-bind-locale]') : null;
           if (localeSelect) {
-            const locale = ['en', 'zh-CN', 'th-TH'].includes(localeSelect.value) ? localeSelect.value : 'zh-CN';
+            const locale = ['en', 'zh-CN', 'th-TH'].includes(localeSelect.value) ? localeSelect.value : 'th-TH';
             commitPatch({ locale });
             return;
           }
@@ -1568,6 +2082,237 @@
         });
 
         pane.addEventListener('click', (ev) => {
+          const newPrompt = ev.target && ev.target.closest ? ev.target.closest('[data-prompt-new]') : null;
+          if (newPrompt) {
+            promptDraft = { id: '', title: '', category: 'ทั่วไป', content: '', tags: '' };
+            promptNotice = '';
+            renderPane();
+            document.getElementById('ag-prompt-title')?.focus();
+            return;
+          }
+
+          const editPrompt = ev.target && ev.target.closest ? ev.target.closest('[data-prompt-edit]') : null;
+          if (editPrompt) {
+            const item = promptItems.find((entry) => entry.id === editPrompt.getAttribute('data-prompt-edit'));
+            if (item) {
+              promptDraft = { id: item.id, title: item.title, category: item.category, content: item.content, tags: (item.tags || []).join(', ') };
+              promptNotice = '';
+              renderPane();
+              document.getElementById('ag-prompt-title')?.focus();
+            }
+            return;
+          }
+
+          const cancelPrompt = ev.target && ev.target.closest ? ev.target.closest('[data-prompt-cancel]') : null;
+          if (cancelPrompt) {
+            promptDraft = { id: '', title: '', category: 'ทั่วไป', content: '', tags: '' };
+            promptNotice = '';
+            renderPane();
+            return;
+          }
+
+          const savePrompt = ev.target && ev.target.closest ? ev.target.closest('[data-prompt-save]') : null;
+          if (savePrompt) {
+            const title = document.getElementById('ag-prompt-title')?.value || '';
+            const category = document.getElementById('ag-prompt-category')?.value || 'ทั่วไป';
+            const tags = (document.getElementById('ag-prompt-tags')?.value || '').split(',').map((tag) => tag.trim()).filter(Boolean);
+            const content = document.getElementById('ag-prompt-content')?.value || '';
+            const draft = { ...promptDraft, title, category, tags, content };
+            promptDraft = { ...draft, tags: tags.join(', ') };
+            runPromptLibraryAction('save', { prompt: draft }, getPromptStrings().saved).then((res) => {
+              if (res?.ok) promptDraft = { id: '', title: '', category: 'ทั่วไป', content: '', tags: '' };
+              renderPane();
+            });
+            return;
+          }
+
+          const copyPrompt = ev.target && ev.target.closest ? ev.target.closest('[data-prompt-copy]') : null;
+          if (copyPrompt) {
+            const item = promptItems.find((entry) => entry.id === copyPrompt.getAttribute('data-prompt-copy'));
+            if (item && navigator.clipboard?.writeText) {
+              navigator.clipboard.writeText(item.content).then(() => {
+                promptNotice = getPromptStrings().copied;
+                renderPane();
+              }).catch(() => {
+                promptNotice = 'Clipboard access was denied';
+                renderPane();
+              });
+            }
+            return;
+          }
+
+          const deletePrompt = ev.target && ev.target.closest ? ev.target.closest('[data-prompt-delete]') : null;
+          if (deletePrompt) {
+            if (window.confirm(getPromptStrings().confirmDelete)) {
+              runPromptLibraryAction('delete', { id: deletePrompt.getAttribute('data-prompt-delete') }, getPromptStrings().deleted);
+            }
+            return;
+          }
+
+          const exportPrompts = ev.target && ev.target.closest ? ev.target.closest('[data-prompt-export]') : null;
+          if (exportPrompts) {
+            callDaemonBinding('__agPromptLibrary', { action: 'export' }, 20000).then((res) => {
+              if (!res?.ok) return;
+              const blob = new Blob([JSON.stringify(res.document, null, 2)], { type: 'application/json' });
+              const url = URL.createObjectURL(blob);
+              const anchor = document.createElement('a');
+              anchor.href = url;
+              anchor.download = 'antigravity-prompts.json';
+              anchor.click();
+              URL.revokeObjectURL(url);
+            });
+            return;
+          }
+
+          const importPrompts = ev.target && ev.target.closest ? ev.target.closest('[data-prompt-import]') : null;
+          if (importPrompts) {
+            document.getElementById('ag-prompt-import-file')?.click();
+            return;
+          }
+
+          const newProfile = ev.target && ev.target.closest ? ev.target.closest('[data-profile-new]') : null;
+          if (newProfile) {
+            const current = getCurrentProjectContext();
+            workspaceProfileDraft = { id: '', name: '', projectId: current.projectId, locale: uiState.config.locale || 'th-TH', preset: 'codex-pure-white', telemetryLayout: uiState.config.telemetryLayout || 'compact', telemetryCacheMode: uiState.config.telemetryCacheMode || 'session' };
+            workspaceProfileNotice = '';
+            renderPane();
+            document.getElementById('ag-profile-name')?.focus();
+            return;
+          }
+
+          const editProfile = ev.target && ev.target.closest ? ev.target.closest('[data-profile-edit]') : null;
+          if (editProfile) {
+            const profile = workspaceProfiles.find((item) => item.id === editProfile.getAttribute('data-profile-edit'));
+            if (profile) {
+              workspaceProfileDraft = { id: profile.id, name: profile.name, projectId: profile.projectId || '', locale: profile.config.locale || 'th-TH', preset: profile.config.preset || 'codex-pure-white', telemetryLayout: profile.config.telemetryLayout || 'compact', telemetryCacheMode: profile.config.telemetryCacheMode || 'session' };
+              workspaceProfileNotice = '';
+              renderPane();
+              document.getElementById('ag-profile-name')?.focus();
+            }
+            return;
+          }
+
+          const cancelProfile = ev.target && ev.target.closest ? ev.target.closest('[data-profile-cancel]') : null;
+          if (cancelProfile) {
+            workspaceProfileDraft = { id: '', name: '', projectId: '', locale: 'th-TH', preset: 'codex-pure-white', telemetryLayout: 'compact', telemetryCacheMode: 'session' };
+            workspaceProfileNotice = '';
+            renderPane();
+            return;
+          }
+
+          const saveProfile = ev.target && ev.target.closest ? ev.target.closest('[data-profile-save]') : null;
+          if (saveProfile) {
+            const profile = {
+              ...workspaceProfileDraft,
+              name: document.getElementById('ag-profile-name')?.value || '',
+              projectId: document.getElementById('ag-profile-project')?.value || '',
+              config: {
+                locale: document.getElementById('ag-profile-locale')?.value || 'th-TH',
+                preset: document.getElementById('ag-profile-preset')?.value || 'codex-pure-white',
+                telemetryLayout: document.getElementById('ag-profile-layout')?.value || 'compact',
+                telemetryCacheMode: document.getElementById('ag-profile-cache')?.value || 'session'
+              }
+            };
+            runWorkspaceProfileAction('save', { profile }).then((res) => {
+              if (res?.ok) workspaceProfileDraft = { id: '', name: '', projectId: '', locale: 'th-TH', preset: 'codex-pure-white', telemetryLayout: 'compact', telemetryCacheMode: 'session' };
+              renderPane();
+            });
+            return;
+          }
+
+          const applyProfile = ev.target && ev.target.closest ? ev.target.closest('[data-profile-apply]') : null;
+          if (applyProfile) {
+            const id = applyProfile.getAttribute('data-profile-apply');
+            runWorkspaceProfileAction('activate', { id }).then(async (res) => {
+              if (!res?.ok || !res.profile) return;
+              const applied = await callDaemonBinding('__agUpdateSettings', { patch: res.profile.config }, 20000);
+              if (applied?.ok) {
+                applyRemoteState(applied, true);
+                workspaceProfileNotice = getWorkspaceProfileStrings().applied;
+              } else {
+                workspaceProfileNotice = applied?.error || 'Could not apply profile settings';
+              }
+              renderPane();
+            });
+            return;
+          }
+
+          const deleteProfile = ev.target && ev.target.closest ? ev.target.closest('[data-profile-delete]') : null;
+          if (deleteProfile) {
+            if (window.confirm(getWorkspaceProfileStrings().confirmDelete)) {
+              runWorkspaceProfileAction('delete', { id: deleteProfile.getAttribute('data-profile-delete') });
+            }
+            return;
+          }
+
+          const saveCommandShortcuts = ev.target && ev.target.closest ? ev.target.closest('[data-command-shortcuts-save]') : null;
+          if (saveCommandShortcuts) {
+            const commandIds = ['toggle-theme', 'toggle-telemetry-layout', 'toggle-cache-mode', 'toggle-i18n', 'toggle-metrics', 'toggle-prompt-suggestions', 'refresh-telemetry'];
+            const commandShortcuts = {};
+            for (const id of commandIds) {
+              commandShortcuts[id] = document.getElementById('ag-cmd-shortcut-' + id)?.value?.trim() || '';
+            }
+            const commandPaletteShortcut = document.getElementById('ag-command-palette-hotkey')?.value || 'Ctrl+Alt+P';
+            commitPatch({ commandPaletteShortcut, commandShortcuts });
+            return;
+          }
+
+          const deleteBookmark = ev.target && ev.target.closest ? ev.target.closest('[data-bookmark-delete]') : null;
+          if (deleteBookmark) {
+            runBookmarkAction('delete', { id: deleteBookmark.getAttribute('data-bookmark-delete') });
+            return;
+          }
+
+          const exportBookmarkOne = ev.target && ev.target.closest ? ev.target.closest('[data-bookmark-export-one]') : null;
+          const exportBookmarksMd = ev.target && ev.target.closest ? ev.target.closest('[data-bookmark-export-md]') : null;
+          const exportBookmarksJson = ev.target && ev.target.closest ? ev.target.closest('[data-bookmark-export-json]') : null;
+          if (exportBookmarkOne || exportBookmarksMd || exportBookmarksJson) {
+            const format = exportBookmarksJson ? 'json' : 'markdown';
+            const ids = exportBookmarkOne ? [exportBookmarkOne.getAttribute('data-bookmark-export-one')] : [];
+            callDaemonBinding('__agMessageBookmarks', { action: 'export', format, ids }, 20000).then((res) => {
+              if (!res?.ok) {
+                bookmarkNotice = res?.error || 'Export failed';
+                renderPane();
+                return;
+              }
+              const blob = new Blob([res.content || ''], { type: format === 'json' ? 'application/json' : 'text/markdown' });
+              const url = URL.createObjectURL(blob);
+              const anchor = document.createElement('a');
+              anchor.href = url;
+              anchor.download = format === 'json' ? 'antigravity-bookmarks.json' : 'antigravity-bookmarks.md';
+              anchor.click();
+              window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+            });
+            return;
+          }
+
+          const compatibilityRun = ev.target && ev.target.closest ? ev.target.closest('[data-compatibility-run]') : null;
+          if (compatibilityRun) {
+            runCompatibilityInspection();
+            return;
+          }
+
+          const createHistorySnapshot = ev.target && ev.target.closest ? ev.target.closest('[data-history-snapshot]') : null;
+          if (createHistorySnapshot) {
+            runConfigurationHistoryAction('snapshot');
+            return;
+          }
+
+          const previewHistory = ev.target && ev.target.closest ? ev.target.closest('[data-history-preview]') : null;
+          if (previewHistory) {
+            runConfigurationHistoryAction('preview', { id: previewHistory.getAttribute('data-history-preview') });
+            return;
+          }
+
+          const restoreHistory = ev.target && ev.target.closest ? ev.target.closest('[data-history-restore]') : null;
+          if (restoreHistory) {
+            const thai = (uiState.config.locale || 'th-TH') === 'th-TH';
+            if (window.confirm(thai ? 'ยืนยันการกู้คืนการตั้งค่าจาก Snapshot นี้หรือไม่?' : 'Restore configuration from this snapshot?')) {
+              runConfigurationHistoryAction('restore', { id: restoreHistory.getAttribute('data-history-restore') });
+            }
+            return;
+          }
+
           const manualRef = ev.target && ev.target.closest ? ev.target.closest('#ag-s-manual-refresh') : null;
           if (manualRef) {
             ev.preventDefault();
@@ -1774,6 +2519,10 @@
 
         if (justMounted) {
           renderPane();
+          loadPromptLibrary();
+          loadWorkspaceProfiles();
+          loadMessageBookmarks();
+          loadConfigurationHistory();
           if (window.__ag_settings_tab_open) {
             activeDlg.setAttribute('data-ag-codex-settings-open', '1');
             fetchSettingsState({

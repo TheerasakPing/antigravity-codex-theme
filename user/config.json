@@ -1,10 +1,12 @@
 {
   "enabled": true,
-  "locale": "zh-CN",
+  "locale": "th-TH",
   "channel": "auto",
   "preset": "codex-pure-white",
   "telemetryLayout": "compact",
   "telemetryCacheMode": "session",
+  "commandPaletteShortcut": "Ctrl+Alt+P",
+  "commandShortcuts": {},
   "contextLimit": "auto",
   "modules": {
     "theme": true,

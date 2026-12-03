@@ -7,7 +7,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   parseDaemonCliArgs,
-  createBundleController
+  createBundleController,
+  ROOT_DIR,
+  USER_DIR
 } from './daemon/paths.mjs';
 import {
   acquireDaemonPidLock,
@@ -33,6 +35,11 @@ const protoMod = await loadOptionalModule('daemon/protobuf.mjs');
 const lsLogMod = await loadOptionalModule('daemon/ls-log.mjs');
 const sqliteMetricsMod = await loadOptionalModule('daemon/sqlite-metrics.mjs');
 const promptSuggestMod = await loadOptionalModule('daemon/prompt-suggest.mjs');
+const promptLibraryMod = await loadOptionalModule('daemon/prompt-library.mjs');
+const workspaceProfileMod = await loadOptionalModule('daemon/workspace-profiles.mjs');
+const messageBookmarksMod = await loadOptionalModule('daemon/message-bookmarks.mjs');
+const compatibilityInspectorMod = await loadOptionalModule('daemon/compatibility-inspector.mjs');
+const configurationHistoryMod = await loadOptionalModule('daemon/configuration-history.mjs');
 
 const parseProto = protoMod?.parseProto || null;
 const parseGenMetadataRow = protoMod?.parseGenMetadataRow || null;
@@ -53,7 +60,11 @@ try {
 }
 
 const cliOpts = parseDaemonCliArgs(process.argv.slice(2));
+const configurationHistory = !cliOpts.safeMode && configurationHistoryMod
+  ? configurationHistoryMod.createConfigurationHistoryStore({ filePath: path.join(USER_DIR, 'config-history.json') })
+  : null;
 const bundleCtrl = createBundleController({
+  historyStore: configurationHistory,
   safeMode: cliOpts.safeMode,
   cliChannel: cliOpts.cliChannel,
   hasSqlite: Boolean(DatabaseSync && sqliteMetricsMod),
@@ -72,6 +83,22 @@ const promptSuggester = promptSuggestMod
       getConfig: () => bundleCtrl.getState().activeConfig,
       runOnce: cliOpts.runOnce
     })
+  : null;
+
+const promptLibrary = !cliOpts.safeMode && promptLibraryMod
+  ? promptLibraryMod.createPromptLibraryStore({ filePath: path.join(USER_DIR, 'prompts.json') })
+  : null;
+
+const workspaceProfiles = !cliOpts.safeMode && workspaceProfileMod
+  ? workspaceProfileMod.createWorkspaceProfileStore({ filePath: path.join(USER_DIR, 'workspace-profiles.json') })
+  : null;
+
+const messageBookmarks = !cliOpts.safeMode && messageBookmarksMod
+  ? messageBookmarksMod.createMessageBookmarkStore({ filePath: path.join(USER_DIR, 'bookmarks.json') })
+  : null;
+
+const compatibilityInspector = compatibilityInspectorMod
+  ? () => compatibilityInspectorMod.inspectModuleCompatibility({ rootDir: ROOT_DIR, userDir: USER_DIR })
   : null;
 
 let activePidLock = null;
@@ -113,6 +140,11 @@ const cdpManager = createCdpManager({
   bundleCtrl,
   metricsReader,
   promptSuggester,
+  promptLibrary,
+  workspaceProfiles,
+  messageBookmarks,
+  compatibilityInspector,
+  configurationHistory,
   hasSqlite: () => Boolean(DatabaseSync && sqliteMetricsMod),
   runOnce: cliOpts.runOnce,
   safeMode: cliOpts.safeMode,

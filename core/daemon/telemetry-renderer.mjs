@@ -88,7 +88,7 @@ const TURN_TELEMETRY_ENGLISH = {
 };
 const TURN_TELEMETRY_LABELS_CACHE = new Map();
 function loadTurnTelemetryLabels(locale) {
-  const normalized = locale === 'th-TH' || locale === 'en' ? locale : 'zh-CN';
+  const normalized = ['th-TH', 'en', 'zh-CN'].includes(locale) ? locale : 'th-TH';
   const cached = TURN_TELEMETRY_LABELS_CACHE.get(normalized);
   if (cached) return cached;
   if (normalized === 'en') {
@@ -482,7 +482,7 @@ export function formatTurnModelName(gens) {
   return last && last !== first ? `${first} → ${last}` : first;
 }
 
-export function buildTurnSummaries(valid, userStepIdxs, manualLim, fallbackLim, locale = 'zh-CN') {
+export function buildTurnSummaries(valid, userStepIdxs, manualLim, fallbackLim, locale = 'th-TH') {
   if (!valid || valid.length === 0 || !valid.some((it) => it.maxStepIdx >= 0)) {
     return [];
   }

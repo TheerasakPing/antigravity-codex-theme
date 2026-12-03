@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { normalizeOverrideDict, sanitizeConfigPatch } from '../core/daemon/paths.mjs';
+import { normalizeOverrideDict, sanitizeConfigPatch, createBundleController } from '../core/daemon/paths.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -61,4 +61,15 @@ test('Thai runtime has locale-specific formatters for dynamic usage and accessib
   assert.match(runtime, /RE_WINDOW_LIMIT_COMBINED/);
   assert.match(runtime, /RE_ARIA_MODEL/);
   assert.match(runtime, /ตำแหน่งที่ Agent ทำงาน/);
+});
+
+test('fresh installs default to Thai while explicit user locale preferences remain valid', () => {
+  const seed = JSON.parse(fs.readFileSync(path.join(ROOT, 'user/config.json'), 'utf8'));
+  assert.equal(seed.locale, 'th-TH');
+  const controller = createBundleController({ safeMode: true });
+  assert.equal(controller.getState().activeConfig.locale, 'th-TH');
+  const existingChinese = sanitizeConfigPatch({ locale: 'zh-CN' }, { telemetryLayout: 'detailed' });
+  assert.equal(existingChinese.locale, 'zh-CN');
+  const source = fs.readFileSync(path.join(ROOT, 'core/daemon/paths.mjs'), 'utf8');
+  assert.match(source, /: 'th-TH';/);
 });

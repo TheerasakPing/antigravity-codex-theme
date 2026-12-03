@@ -92,7 +92,7 @@ function getTargetOriginKey(urlStr) {
 }
 
 export function buildMetricsSessionKey({ cascadeId, rawDbSig, locale, manualContextLimit = 0, fallbackContextLimit = 256000, telemetryLayout = 'compact', telemetryCacheMode = 'session', lsSig = '' }) {
-  const normalizedLocale = ['en', 'zh-CN', 'th-TH'].includes(locale) ? locale : 'zh-CN';
+  const normalizedLocale = ['en', 'zh-CN', 'th-TH'].includes(locale) ? locale : 'th-TH';
   return `${cascadeId}@${rawDbSig}|locale:${normalizedLocale}|lim:${manualContextLimit || 0}:${fallbackContextLimit || 256000}|ly:${telemetryLayout}:${telemetryCacheMode}${lsSig ? `|ls:${lsSig}` : ''}`;
 }
 
@@ -322,6 +322,11 @@ export function createCdpManager({
   bundleCtrl,
   metricsReader,
   promptSuggester = null,
+  promptLibrary = null,
+  workspaceProfiles = null,
+  messageBookmarks = null,
+  compatibilityInspector = null,
+  configurationHistory = null,
   hasSqlite,
   runOnce = false,
   safeMode = false,
@@ -727,6 +732,11 @@ export function createCdpManager({
             await send('Runtime.addBinding', { name: '__agOpenExternalUrl' });
             await send('Runtime.addBinding', { name: '__agCheckPluginUpdate' });
             await send('Runtime.addBinding', { name: '__agApplyPluginUpdate' });
+            await send('Runtime.addBinding', { name: '__agPromptLibrary' });
+            await send('Runtime.addBinding', { name: '__agWorkspaceProfiles' });
+            await send('Runtime.addBinding', { name: '__agMessageBookmarks' });
+            await send('Runtime.addBinding', { name: '__agCompatibilityInspect' });
+            await send('Runtime.addBinding', { name: '__agConfigurationHistory' });
           }
           await updateNewDocScript();
           const ok = await inject();
@@ -952,9 +962,12 @@ export function createCdpManager({
                   version: cachedPatchVersion,
                   config: {
                     enabled: activeConfig.enabled,
-                    locale: activeConfig.locale || 'zh-CN',
+                    preset: activeConfig.preset,
+                    locale: activeConfig.locale || 'th-TH',
                     telemetryLayout: activeConfig.telemetryLayout,
                     telemetryCacheMode: activeConfig.telemetryCacheMode,
+                    commandPaletteShortcut: activeConfig.commandPaletteShortcut || 'Ctrl+Alt+P',
+                    commandShortcuts: Object.assign({}, activeConfig.commandShortcuts || {}),
                     promptSuggestionModel: activeConfig.promptSuggestionModel,
                     sshHosts: Array.isArray(activeConfig.sshHosts) ? activeConfig.sshHosts : [],
                     modules: Object.assign({}, activeConfig.modules)
@@ -1023,9 +1036,12 @@ export function createCdpManager({
                   version: cachedPatchVersion,
                   config: {
                     enabled: activeConfig.enabled,
-                    locale: activeConfig.locale || 'zh-CN',
+                    preset: activeConfig.preset,
+                    locale: activeConfig.locale || 'th-TH',
                     telemetryLayout: activeConfig.telemetryLayout,
                     telemetryCacheMode: activeConfig.telemetryCacheMode,
+                    commandPaletteShortcut: activeConfig.commandPaletteShortcut || 'Ctrl+Alt+P',
+                    commandShortcuts: Object.assign({}, activeConfig.commandShortcuts || {}),
                     promptSuggestionModel: activeConfig.promptSuggestionModel,
                     sshHosts: Array.isArray(activeConfig.sshHosts) ? activeConfig.sshHosts : [],
                     modules: Object.assign({}, activeConfig.modules)
@@ -1044,6 +1060,167 @@ export function createCdpManager({
                   } catch {}
                 }
               })();
+              return;
+            }
+            if (msg.method === 'Runtime.bindingCalled' && msg.params?.name === '__agConfigurationHistory') {
+              if (isSwarmIframe || !hostConfirmed) return;
+              let req = {};
+              try {
+                const rawPayload = String(msg.params.payload || '');
+                if (rawPayload.length <= 10000) req = rawPayload ? JSON.parse(rawPayload) : {};
+              } catch {}
+              const reqId = String(req?.reqId || '');
+              let out;
+              try {
+                if (!configurationHistory) {
+                  out = { ok: false, error: 'Configuration history unavailable' };
+                } else if (req.action === 'preview') {
+                  out = configurationHistory.preview(req.id, bundleCtrl.getUserConfig());
+                } else if (req.action === 'snapshot') {
+                  const config = bundleCtrl.getUserConfig();
+                  out = configurationHistory.record({ before: config, after: config, source: 'manual', force: true });
+                } else if (req.action === 'restore') {
+                  const target = configurationHistory.restorePatch(req.id);
+                  if (!target.ok) out = target;
+                  else {
+                    const applied = bundleCtrl.updateUserConfig(target.patch);
+                    out = applied.ok
+                      ? { ok: true, restoredEntryId: target.entry.id, config: applied.config }
+                      : applied;
+                  }
+                } else {
+                  out = configurationHistory.handle(req);
+                }
+              } catch (error) {
+                out = { ok: false, error: String(error?.message || 'Configuration history operation failed') };
+              }
+              if (ws.readyState === WebSocket.OPEN && reqId) {
+                const payloadJson = JSON.stringify(out)
+                  .replace(/\\u2028/g, '\\\\u2028')
+                  .replace(/\\u2029/g, '\\\\u2029');
+                try {
+                  send('Runtime.evaluate', {
+                    expression: `if (typeof window.__ag_on_settings_state === 'function') { window.__ag_on_settings_state(${JSON.stringify(reqId)}, ${payloadJson}); }`,
+                    returnByValue: false
+                  }).catch(() => {});
+                } catch {}
+              }
+              return;
+            }
+            if (msg.method === 'Runtime.bindingCalled' && msg.params?.name === '__agCompatibilityInspect') {
+              if (isSwarmIframe || !hostConfirmed) return;
+              let req = {};
+              try {
+                const rawPayload = String(msg.params.payload || '');
+                if (rawPayload.length <= 10000) req = rawPayload ? JSON.parse(rawPayload) : {};
+              } catch {}
+              const reqId = String(req?.reqId || '');
+              let out;
+              try {
+                out = compatibilityInspector
+                  ? compatibilityInspector()
+                  : { ok: false, error: 'Compatibility inspector unavailable' };
+              } catch (error) {
+                out = { ok: false, error: String(error?.message || 'Compatibility inspection failed') };
+              }
+              if (ws.readyState === WebSocket.OPEN && reqId) {
+                const payloadJson = JSON.stringify(out)
+                  .replace(/\\u2028/g, '\\\\u2028')
+                  .replace(/\\u2029/g, '\\\\u2029');
+                try {
+                  send('Runtime.evaluate', {
+                    expression: `if (typeof window.__ag_on_settings_state === 'function') { window.__ag_on_settings_state(${JSON.stringify(reqId)}, ${payloadJson}); }`,
+                    returnByValue: false
+                  }).catch(() => {});
+                } catch {}
+              }
+              return;
+            }
+            if (msg.method === 'Runtime.bindingCalled' && msg.params?.name === '__agMessageBookmarks') {
+              if (isSwarmIframe || !hostConfirmed) return;
+              let req = {};
+              try {
+                const rawPayload = String(msg.params.payload || '');
+                if (rawPayload.length <= 300000) req = rawPayload ? JSON.parse(rawPayload) : {};
+              } catch {}
+              const reqId = String(req?.reqId || '');
+              let out;
+              try {
+                out = messageBookmarks
+                  ? messageBookmarks.handle(req)
+                  : { ok: false, error: 'Message bookmarks unavailable' };
+              } catch (error) {
+                out = { ok: false, error: String(error?.message || 'Message bookmark operation failed') };
+              }
+              if (ws.readyState === WebSocket.OPEN && reqId) {
+                const payloadJson = JSON.stringify(out)
+                  .replace(/\\u2028/g, '\\\\u2028')
+                  .replace(/\\u2029/g, '\\\\u2029');
+                try {
+                  send('Runtime.evaluate', {
+                    expression: `if (typeof window.__ag_on_settings_state === 'function') { window.__ag_on_settings_state(${JSON.stringify(reqId)}, ${payloadJson}); } if (typeof window.__ag_on_message_bookmarks_response === 'function') { window.__ag_on_message_bookmarks_response(${JSON.stringify(reqId)}, ${payloadJson}); }`,
+                    returnByValue: false
+                  }).catch(() => {});
+                } catch {}
+              }
+              return;
+            }
+            if (msg.method === 'Runtime.bindingCalled' && msg.params?.name === '__agWorkspaceProfiles') {
+              if (isSwarmIframe || !hostConfirmed) return;
+              let req = {};
+              try {
+                const rawPayload = String(msg.params.payload || '');
+                if (rawPayload.length <= 100000) req = rawPayload ? JSON.parse(rawPayload) : {};
+              } catch {}
+              const reqId = String(req?.reqId || '');
+              let out;
+              try {
+                out = workspaceProfiles
+                  ? workspaceProfiles.handle(req)
+                  : { ok: false, error: 'Workspace profiles unavailable' };
+              } catch (error) {
+                out = { ok: false, error: String(error?.message || 'Workspace profile operation failed') };
+              }
+              if (ws.readyState === WebSocket.OPEN && reqId) {
+                const payloadJson = JSON.stringify(out)
+                  .replace(/\\u2028/g, '\\\\u2028')
+                  .replace(/\\u2029/g, '\\\\u2029');
+                try {
+                  send('Runtime.evaluate', {
+                    expression: `if (typeof window.__ag_on_settings_state === 'function') { window.__ag_on_settings_state(${JSON.stringify(reqId)}, ${payloadJson}); }`,
+                    returnByValue: false
+                  }).catch(() => {});
+                } catch {}
+              }
+              return;
+            }
+            if (msg.method === 'Runtime.bindingCalled' && msg.params?.name === '__agPromptLibrary') {
+              if (isSwarmIframe || !hostConfirmed) return;
+              let req = {};
+              try {
+                const rawPayload = String(msg.params.payload || '');
+                if (rawPayload.length <= 300000) req = rawPayload ? JSON.parse(rawPayload) : {};
+              } catch {}
+              const reqId = String(req?.reqId || '');
+              let out;
+              try {
+                out = promptLibrary
+                  ? promptLibrary.handle(req)
+                  : { ok: false, error: 'Prompt library unavailable' };
+              } catch (error) {
+                out = { ok: false, error: String(error?.message || 'Prompt library operation failed') };
+              }
+              if (ws.readyState === WebSocket.OPEN && reqId) {
+                const payloadJson = JSON.stringify(out)
+                  .replace(/\\u2028/g, '\\\\u2028')
+                  .replace(/\\u2029/g, '\\\\u2029');
+                try {
+                  send('Runtime.evaluate', {
+                    expression: `if (typeof window.__ag_on_settings_state === 'function') { window.__ag_on_settings_state(${JSON.stringify(reqId)}, ${payloadJson}); }`,
+                    returnByValue: false
+                  }).catch(() => {});
+                } catch {}
+              }
               return;
             }
             if (!initialAttachDone) return;

@@ -18,10 +18,21 @@ export const BASE_SPARSE_PATHS = Object.freeze([
   '/core/daemon/cdp-bridge.mjs',
   '/core/daemon/cdp-relaunch.mjs',
   '/core/daemon/updater.mjs',
+  '/core/daemon/prompt-library.mjs',
+  '/core/daemon/workspace-profiles.mjs',
+  '/core/daemon/message-bookmarks.mjs',
+  '/core/daemon/compatibility-inspector.mjs',
+  '/core/daemon/configuration-history.mjs',
   '/core/styles/45-settings-ui.css',
   '/core/runtime/00-head.js',
   '/core/runtime/75-settings-ui.js',
-  '/core/runtime/90-tail.js'
+  '/core/runtime/77-command-palette.js',
+  '/core/runtime/78-message-bookmarks.js',
+  '/core/runtime/90-tail.js',
+  '/user/prompts.json',
+  '/user/workspace-profiles.json',
+  '/user/bookmarks.json',
+  '/user/config-history.json'
 ]);
 
 export const FEATURE_GROUPS = Object.freeze({

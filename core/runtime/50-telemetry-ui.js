@@ -718,14 +718,7 @@
           inlineTextChanged = true;
         }
       } else if (textEl && !hasInlineData && showPill) {
-        const fallbackLabel =
-          snap.visualState === 'error'
-            ? (snap.chipText || '连接异常')
-            : snap.visualState === 'slow'
-            ? (snap.chipText || '等待响应...')
-            : snap.isExecuting
-            ? (snap.chipText || '生成中...')
-            : '就绪';
+        const fallbackLabel = getComposerStatusLabel(snap);
         const fallbackHtml =
           '<span class="ag-ctx-pending-dot ag-dot-idle"></span><span>' +
           escapeStatusHtml(fallbackLabel) +
@@ -889,6 +882,25 @@
     const dict = boot.i18nDict && typeof boot.i18nDict === 'object' ? boot.i18nDict : null;
     const translated = dict && dict[key];
     return typeof translated === 'string' && translated.trim() ? translated : fallback;
+  }
+
+  function getComposerUiText(source, thaiText, englishText) {
+    const key = String(source || '');
+    const dict = boot.i18nDict && typeof boot.i18nDict === 'object' ? boot.i18nDict : null;
+    const translated = dict && dict[key];
+    if (typeof translated === 'string' && translated.trim() && translated !== key) return translated;
+    if (boot.locale === 'th-TH') return thaiText;
+    if (boot.locale === 'en') return englishText;
+    return key;
+  }
+
+  function getComposerStatusLabel(snap) {
+    const state = snap && snap.visualState ? snap.visualState : 'idle';
+    const source = snap && snap.chipText ? snap.chipText : '';
+    if (state === 'error') return getComposerUiText(source || '连接异常', 'การเชื่อมต่อผิดปกติ', 'Connection issue');
+    if (state === 'slow') return getComposerUiText(source || '等待响应...', 'กำลังรอการตอบกลับ...', 'Waiting for response...');
+    if (state === 'running') return getComposerUiText(source || '生成中...', 'กำลังประมวลผล...', 'Working...');
+    return getComposerUiText(source || '就绪', 'พร้อมแล้ว', 'Ready');
   }
 
   function formatTurnBadgeData(t) {
@@ -1401,7 +1413,9 @@
             textEl.removeAttribute('data-ag-raw-html');
             textEl.innerHTML =
               '<span class="ag-ctx-pending-dot ag-dot-idle"></span><span>' +
-              (pane.cid ? '读取中...' : '就绪') +
+              (pane.cid
+                ? getComposerUiText('读取中...', 'กำลังอ่านข้อมูล...', 'Loading...')
+                : getComposerUiText('就绪', 'พร้อมแล้ว', 'Ready')) +
               '</span>';
           }
         }

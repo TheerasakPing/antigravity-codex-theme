@@ -163,6 +163,11 @@ const EDITABLE_MODULE_KEYS = new Set([
 ]);
 const VALID_SSH_HOST_RE = /^[a-zA-Z0-9_@][a-zA-Z0-9._:@-]{0,127}$/;
 const VALID_SUGGEST_MODEL_RE = /^[a-zA-Z0-9._:/-]{2,80}$/;
+const VALID_SHORTCUT_RE = /^(Ctrl\+Alt|Alt\+Shift|Ctrl\+Shift\+Alt)\+[A-Z0-9]$/;
+const COMMAND_SHORTCUT_IDS = new Set([
+  'toggle-theme', 'toggle-telemetry-layout', 'toggle-cache-mode',
+  'toggle-i18n', 'toggle-metrics', 'toggle-prompt-suggestions', 'refresh-telemetry'
+]);
 
 export function sanitizeConfigPatch(currentCfg, patch) {
   const base = currentCfg && typeof currentCfg === 'object' ? JSON.parse(JSON.stringify(currentCfg)) : {};
@@ -170,6 +175,37 @@ export function sanitizeConfigPatch(currentCfg, patch) {
 
   if (['en', 'zh-CN', 'th-TH'].includes(patch.locale)) {
     base.locale = patch.locale;
+  }
+  if (patch.preset === 'codex-pure-white' || patch.preset === 'codex-dark') {
+    base.preset = patch.preset;
+  }
+  if (typeof patch.commandPaletteShortcut === 'string' && VALID_SHORTCUT_RE.test(patch.commandPaletteShortcut)) {
+    base.commandPaletteShortcut = patch.commandPaletteShortcut;
+  }
+  if (patch.commandShortcuts && typeof patch.commandShortcuts === 'object' && !Array.isArray(patch.commandShortcuts)) {
+    const nextShortcuts = base.commandShortcuts && typeof base.commandShortcuts === 'object'
+      ? { ...base.commandShortcuts } : {};
+    const paletteKey = base.commandPaletteShortcut || 'Ctrl+Alt+P';
+    for (const [id, value] of Object.entries(nextShortcuts)) {
+      if (COMMAND_SHORTCUT_IDS.has(id) && value === paletteKey) delete nextShortcuts[id];
+    }
+    const used = new Set([paletteKey]);
+    for (const [id, value] of Object.entries(nextShortcuts)) {
+      if (COMMAND_SHORTCUT_IDS.has(id) && typeof value === 'string' && VALID_SHORTCUT_RE.test(value)) used.add(value);
+    }
+    for (const [id, raw] of Object.entries(patch.commandShortcuts)) {
+      if (!COMMAND_SHORTCUT_IDS.has(id) || typeof raw !== 'string') continue;
+      const shortcut = raw.trim();
+      if (!shortcut) { delete nextShortcuts[id]; continue; }
+      if (!VALID_SHORTCUT_RE.test(shortcut)) continue;
+      if ([...used].some((existing) => existing === shortcut && nextShortcuts[id] !== shortcut)) continue;
+      for (const [otherId, existing] of Object.entries(nextShortcuts)) {
+        if (otherId !== id && existing === shortcut) delete nextShortcuts[otherId];
+      }
+      nextShortcuts[id] = shortcut;
+      used.add(shortcut);
+    }
+    base.commandShortcuts = nextShortcuts;
   }
 
   if (patch.modules && typeof patch.modules === 'object') {
@@ -210,17 +246,19 @@ export function sanitizeConfigPatch(currentCfg, patch) {
   return base;
 }
 
-export function createBundleController({ safeMode = false, cliChannel = null, hasSqlite = false, cliOpts = {} } = {}) {
+export function createBundleController({ safeMode = false, cliChannel = null, hasSqlite = false, cliOpts = {}, historyStore = null, userDir = USER_DIR } = {}) {
   let cachedBundleSig = '';
   let cachedInjectScript = '';
   let cachedPatchVersion = '';
   let activeConfig = {
     enabled: true,
     channel: 'auto',
-    locale: 'zh-CN',
+    locale: 'th-TH',
     preset: 'codex-pure-white',
     telemetryLayout: 'compact',
     telemetryCacheMode: 'session',
+    commandPaletteShortcut: 'Ctrl+Alt+P',
+    commandShortcuts: {},
     contextLimit: 'auto',
     manualContextLimit: 0,
     fallbackContextLimit: 256000,
@@ -251,10 +289,10 @@ export function createBundleController({ safeMode = false, cliChannel = null, ha
     const userFiles = safeMode
       ? []
       : [
-          path.join(USER_DIR, 'config.json'),
-          path.join(USER_DIR, 'custom.css'),
-          path.join(USER_DIR, 'i18n.override.json'),
-          path.join(USER_DIR, 'custom.js')
+          path.join(userDir, 'config.json'),
+          path.join(userDir, 'custom.css'),
+          path.join(userDir, 'i18n.override.json'),
+          path.join(userDir, 'custom.js')
         ];
 
     const sig =
@@ -267,13 +305,16 @@ export function createBundleController({ safeMode = false, cliChannel = null, ha
       return false;
     }
 
-    const userCfg = safeMode ? {} : readJsonSafe(path.join(USER_DIR, 'config.json'), {});
+    const userCfg = safeMode ? {} : readJsonSafe(path.join(userDir, 'config.json'), {});
     const enabled = safeMode ? true : userCfg.enabled !== false;
     const channel = cliChannel || userCfg.channel || 'auto';
     const presetRaw = String(userCfg.preset || 'codex-pure-white').trim();
     const preset = presetRaw === 'codex-dark' || presetRaw === 'onyx-dark' ? 'codex-dark' : 'codex-pure-white';
     const telemetryLayout = userCfg.telemetryLayout === 'detailed' ? 'detailed' : 'compact';
     const telemetryCacheMode = userCfg.telemetryCacheMode === 'step' ? 'step' : 'session';
+    const commandPaletteShortcut = typeof userCfg.commandPaletteShortcut === 'string' && VALID_SHORTCUT_RE.test(userCfg.commandPaletteShortcut)
+      ? userCfg.commandPaletteShortcut : 'Ctrl+Alt+P';
+    const commandShortcuts = sanitizeConfigPatch({}, { commandShortcuts: userCfg.commandShortcuts }).commandShortcuts || {};
 
     const rawContextLimit = userCfg.contextLimit;
     const isAutoLimit =
@@ -352,7 +393,7 @@ export function createBundleController({ safeMode = false, cliChannel = null, ha
         ', .monaco-editor, .monaco-diff-editor, .xterm, [data-markdown-root], [data-testid="user-message-content"], .agy-user-bubble, [class*="onyx-key"]';
     }
 
-    const locale = ['en', 'zh-CN', 'th-TH'].includes(userCfg.locale) ? userCfg.locale : 'zh-CN';
+    const locale = ['en', 'zh-CN', 'th-TH'].includes(userCfg.locale) ? userCfg.locale : 'th-TH';
     const rawPromptModel = typeof userCfg.promptSuggestionModel === 'string' ? userCfg.promptSuggestionModel.trim() : '';
     const promptSuggestionModel =
       rawPromptModel && !rawPromptModel.startsWith('-') && /^[a-zA-Z0-9._:/-]+$/.test(rawPromptModel)
@@ -366,6 +407,8 @@ export function createBundleController({ safeMode = false, cliChannel = null, ha
       preset,
       telemetryLayout,
       telemetryCacheMode,
+      commandPaletteShortcut,
+      commandShortcuts,
       contextLimit,
       manualContextLimit,
       fallbackContextLimit,
@@ -386,15 +429,15 @@ export function createBundleController({ safeMode = false, cliChannel = null, ha
       return modules.theme !== false;
     });
     const baseCss = activeStyleFiles.map((f) => readTextSafe(f, '')).join('\n\n');
-    const customCss = !safeMode && modules.customCss ? readTextSafe(path.join(USER_DIR, 'custom.css'), '') : '';
+    const customCss = !safeMode && modules.customCss ? readTextSafe(path.join(userDir, 'custom.css'), '') : '';
     const localeDictPath = locale === 'th-TH' ? path.join(CORE_DIR, 'locales', 'th-TH.json') : path.join(CORE_DIR, 'i18n.json');
     const baseDict = modules.i18n && locale !== 'en' ? readJsonSafe(localeDictPath, {}) : {};
     const localeOverrideName = locale === 'th-TH' ? 'i18n.th-TH.override.json' : 'i18n.override.json';
     const rawOverrideDict = modules.i18n && !safeMode && locale !== 'en'
-      ? readJsonSafe(path.join(USER_DIR, localeOverrideName), {})
+      ? readJsonSafe(path.join(userDir, localeOverrideName), {})
       : {};
     const mergedDict = modules.i18n ? Object.assign({}, baseDict, normalizeOverrideDict(rawOverrideDict)) : {};
-    const customJs = !safeMode && modules.customJs ? readTextSafe(path.join(USER_DIR, 'custom.js'), '') : '';
+    const customJs = !safeMode && modules.customJs ? readTextSafe(path.join(userDir, 'custom.js'), '') : '';
     const runtimeTemplate = runtimeFiles.map((f) => readTextSafe(f, '')).join('\n');
 
     const hash = crypto
@@ -444,6 +487,8 @@ export function createBundleController({ safeMode = false, cliChannel = null, ha
         preset,
         telemetryLayout,
         telemetryCacheMode,
+        commandPaletteShortcut,
+        commandShortcuts,
         locale,
         contextLimit,
         promptSuggestionModel,
@@ -464,11 +509,23 @@ export function createBundleController({ safeMode = false, cliChannel = null, ha
 
   function updateUserConfig(patch) {
     if (safeMode) return { ok: false, error: 'safeMode enabled' };
-    const cfgPath = path.join(USER_DIR, 'config.json');
+    const cfgPath = path.join(userDir, 'config.json');
     try {
-      fs.mkdirSync(USER_DIR, { recursive: true });
-      const current = readJsonSafe(cfgPath, {});
+      fs.mkdirSync(userDir, { recursive: true });
+      let current = {};
+      if (fs.existsSync(cfgPath)) {
+        try {
+          current = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+          if (!current || typeof current !== 'object' || Array.isArray(current)) throw new Error('Config root must be an object');
+        } catch (error) {
+          return { ok: false, error: `User config was not changed because the existing file is invalid: ${error.message}` };
+        }
+      }
       const next = sanitizeConfigPatch(current, patch);
+      const changed = JSON.stringify(current) !== JSON.stringify(next);
+      if (changed) {
+        try { historyStore?.record({ before: current, after: current, source: 'before-update', force: true }); } catch {}
+      }
       const serialized = JSON.stringify(next, null, 2) + '\n';
       const tmpPath = `${cfgPath}.tmp.${process.pid}.${Date.now()}`;
       fs.writeFileSync(tmpPath, serialized, 'utf8');
@@ -479,6 +536,9 @@ export function createBundleController({ safeMode = false, cliChannel = null, ha
         try {
           fs.unlinkSync(tmpPath);
         } catch {}
+      }
+      if (changed) {
+        try { historyStore?.record({ before: current, after: next, source: 'settings' }); } catch {}
       }
       cachedBundleSig = '';
       rebuildBundleIfNeeded();
@@ -491,6 +551,7 @@ export function createBundleController({ safeMode = false, cliChannel = null, ha
   return {
     rebuildBundleIfNeeded,
     updateUserConfig,
+    getUserConfig: () => readJsonSafe(path.join(userDir, 'config.json'), {}),
     getState: () => ({
       activeConfig,
       cachedInjectScript,

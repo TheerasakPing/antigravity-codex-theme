@@ -445,6 +445,11 @@ function mountTelemetryBundle(dom, bootOverrides = {}, testOptions = {}) {
   };
 
   let code = parts.map((p) => fs.readFileSync(path.join(runtimeDir, p), 'utf8')).join('\n');
+  if (testOptions.exposeComposerLabels) {
+    const marker = '  function formatTurnBadgeData(t) {';
+    if (!code.includes(marker)) throw new Error('Composer label test hook insertion point not found');
+    code = code.replace(marker, '  window.__ag_test_getComposerUiText = getComposerUiText;\n  window.__ag_test_getComposerStatusLabel = getComposerStatusLabel;\n' + marker);
+  }
   if (testOptions.exposeTurnFormatter) {
     const marker = '  let activeTurnBadgeEl = null;';
     if (!code.includes(marker)) throw new Error('Turn formatter test hook insertion point not found');
@@ -467,6 +472,24 @@ function mountTelemetryBundle(dom, bootOverrides = {}, testOptions = {}) {
     }
   };
 }
+
+test('Composer token pill uses Thai labels on empty and newly opened chats', () => {
+  const dom = buildComposerDom({ withExplicitFooter: true });
+  const thaiDict = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'core/locales/th-TH.json'), 'utf8'));
+  const thaiEnv = mountTelemetryBundle(dom, { locale: 'th-TH', i18nDict: thaiDict }, { exposeComposerLabels: true });
+  const thai = thaiEnv.win.__ag_test_getComposerUiText;
+  assert.equal(thai('就绪', 'พร้อมแล้ว', 'Ready'), 'พร้อมแล้ว');
+  assert.equal(thai('读取中...', 'กำลังอ่านข้อมูล...', 'Loading...'), 'กำลังอ่านข้อมูล...');
+  assert.equal(thaiEnv.win.__ag_test_getComposerStatusLabel({ visualState: 'idle', chipText: '' }), 'พร้อมแล้ว');
+  assert.equal(thaiEnv.win.__ag_test_getComposerStatusLabel({ visualState: 'running', chipText: '' }), 'กำลังประมวลผล...');
+
+  const englishEnv = mountTelemetryBundle(dom, { locale: 'en', i18nDict: {} }, { exposeComposerLabels: true });
+  assert.equal(englishEnv.win.__ag_test_getComposerUiText('就绪', 'พร้อมแล้ว', 'Ready'), 'Ready');
+  assert.equal(englishEnv.win.__ag_test_getComposerUiText('读取中...', 'กำลังอ่านข้อมูล...', 'Loading...'), 'Loading...');
+
+  const chineseEnv = mountTelemetryBundle(dom, { locale: 'zh-CN', i18nDict: {} }, { exposeComposerLabels: true });
+  assert.equal(chineseEnv.win.__ag_test_getComposerUiText('就绪', 'พร้อมแล้ว', 'Ready'), '就绪');
+});
 
 test('Per-turn telemetry badges and details use server locale labels consistently', () => {
   const dom = buildComposerDom({ withExplicitFooter: true });

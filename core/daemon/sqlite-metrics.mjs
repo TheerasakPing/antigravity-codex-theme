@@ -79,7 +79,7 @@ export function createMetricsReader({ getDatabaseSync, getConfig }) {
     const fallbackLim = cfg.fallbackContextLimit || 256000;
     const telemetryLayout = cfg.telemetryLayout === 'detailed' ? 'detailed' : 'compact';
     const telemetryCacheMode = cfg.telemetryCacheMode === 'step' ? 'step' : 'session';
-    const locale = cfg.locale === 'th-TH' || cfg.locale === 'en' ? cfg.locale : 'zh-CN';
+    const locale = cfg.locale === 'th-TH' || cfg.locale === 'en' ? cfg.locale : 'th-TH';
     const lsLogFile = extraOpts && typeof extraOpts.lsLogFile === 'string' ? extraOpts.lsLogFile : '';
     const lsSig = extraOpts && typeof extraOpts.lsSig === 'string' ? extraOpts.lsSig : '';
     const sig = "locale:" + locale + "|" + `${rawDbSig}|lim:${manualLim}:${fallbackLim}|ly:${telemetryLayout}:${telemetryCacheMode}${lsSig ? `|ls:${lsSig}` : ''}`;

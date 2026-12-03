@@ -38,6 +38,7 @@ import {
   uninstallSystemService
 } from './core/installer/service.mjs';
 import { checkForUpdates, applyPluginUpdate } from './core/daemon/updater.mjs';
+import { inspectModuleCompatibility } from './core/daemon/compatibility-inspector.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -88,6 +89,7 @@ async function runDoctor() {
   const targetDir = path.resolve(getArg('--target-dir', resolveDefaultTargetDir()));
   const env = await detectEnvironment(channel);
   const integrity = verifyCoreIntegrity(targetDir);
+  const compatibility = inspectModuleCompatibility({ rootDir: targetDir, userDir: path.join(targetDir, 'user') });
   const live = await inspectLiveWindow(env);
 
   const cdpMissingFlag = !live.reachable && env.cdpStatus === 'missing_opt_in_flag';
@@ -99,7 +101,7 @@ async function runDoctor() {
   const duplicateDaemons = daemonPids.length > 1;
 
   const report = {
-    ok: Boolean(env.nodeMinOk && integrity.ok && !cdpMissingFlag && !duplicateDaemons),
+    ok: Boolean(env.nodeMinOk && integrity.ok && compatibility.ok && !cdpMissingFlag && !duplicateDaemons),
     node: {
       version: env.nodeVer,
       execPath: process.execPath,
@@ -129,6 +131,7 @@ async function runDoctor() {
       clean: integrity.ok,
       modifiedFiles: integrity.modified
     },
+    compatibility,
     liveWindow: live
   };
 
