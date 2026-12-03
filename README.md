@@ -316,3 +316,31 @@ antigravity-codex-theme/
 - **Chinese Localization & Opt-In Prompt Suggestions**: `1,900+` `WeakMap` in-place UI translations (including dynamic quota-exhausted & AI Credits banners while preserving model names), plus opt-in Ghost Text + `Tab` prompt suggestions (`--only suggest`, off by default).
 
 Thanks to community contributors [@isdou](https://github.com/isdou) ([PR #1](https://github.com/nkjDSLcvanv/antigravity-codex-theme/pull/1)), [@xiaoxiami-zyx](https://github.com/xiaoxiami-zyx) ([PR #3](https://github.com/nkjDSLcvanv/antigravity-codex-theme/pull/3)), and [@chunbin1](https://github.com/chunbin1) ([PR #6](https://github.com/nkjDSLcvanv/antigravity-codex-theme/pull/6)). Early CDP injection and `2.33.0` launch relay research drew inspiration from [Anarcadia/chuanban-antigravity-theme-patch](https://github.com/Anarcadia/chuanban-antigravity-theme-patch) (MIT). Licensed under the [MIT License](LICENSE).
+
+
+## Workspace Connection Verification
+
+> **Verified:** 2026-12-03 18:35 (Asia/Bangkok) · **Result:** PASS
+
+The development workspace was verified through the live Connext MCP bridge and DWB broker.
+
+| Check | Result |
+| --- | --- |
+| Workspace | `D:\\_work-space\\antigravity-codex-theme` |
+| MCP bridge | Ready |
+| DWB broker | Online · v0.2.1 |
+| Session | Attached |
+| Persistence | Healthy |
+| Bridge latency | 2 ms |
+| Pending queue | 0 |
+| Git branch | `feat/phase-1-6-workspace-tools` |
+| Verified commit | `4fbc6d1` |
+| GitHub remote | `TheerasakPing/antigravity-codex-theme` |
+
+### Desktop evidence
+
+![Connext Studio desktop window captured during the connection verification](assets/connext-studio-connection-proof.png)
+
+*The image is a direct capture of the Connext Studio desktop window. Connection health values above are taken from the live bridge and broker status checks, not inferred from the screenshot.*
+
+> **Repository note:** The local working tree contains outstanding changes and unresolved merge-conflict entries. This verification does not imply that those changes have been merged, committed, or pushed.
