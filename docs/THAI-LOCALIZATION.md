@@ -60,7 +60,7 @@ git diff --check
 
 - ชุดทดสอบทั้งหมด: 290 tests, ผ่าน 288, ข้าม 2, ล้มเหลว 0
 - Package: `antigravity-codex-theme-v1.5.11.zip` ตรวจสอบไฟล์ Core 50 ไฟล์ผ่าน
-- Installed runtime: `1.5.11-stable-5031bc08`; `verify` ผ่านและ CDP พร้อมใช้งาน
+- Installed runtime: `1.5.11-stable-dd2d3292`; `verify` ผ่านและ CDP พร้อมใช้งาน
 - `doctor`: 17 checks ผ่าน, 0 warnings, 0 errors; Core integrity clean และไม่พบ Daemon ซ้ำ
 - Live DOM scan: ไม่พบอักขระ CJK ใน Settings, Usage & Analytics, Quota, Session Status และ Analytics navigation
 - Activity View ปิดอยู่ในค่าปัจจุบัน แต่ Regression Test ตรวจหน้าจอภาษาไทยและยืนยันว่าไม่มี CJK แล้ว
