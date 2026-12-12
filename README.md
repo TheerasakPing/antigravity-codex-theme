@@ -1,65 +1,63 @@
 <div align="center">
 
 <h1>antigravity-codex-theme</h1>
+<p><strong>ธีม Antigravity Codex ภาษาไทย เป็นค่าเริ่มต้น พร้อมฟีเจอร์ Upstream v1.5.11 และเครื่องมือเวิร์กโฟลวเพิ่มเติม</strong></p>
+<p>รักษาการปรับแต่งเดิม และเพิ่ม Prompt Library, Workspace Profiles, Command Palette, Message Bookmarks, Compatibility Inspector และ Configuration History โดยไม่แตะต้องไฟล์ติดตั้ง Antigravity หลัก</p>
 
-<p><strong>ธีม Codex สำหรับ Google Antigravity ทั้งโหมดสว่างและมืด พร้อม UI หลายภาษา แผงตั้งค่าแบบ Native และระบบสถิติเซสชันแบบเรียลไทม์</strong></p>
+
+<p><strong>Google Antigravity 的 Codex 昼夜主题、中文界面、模型额度、用量分析、活动视图与实时会话统计插件</strong></p>
 
 <p>
-  <a href="#ติดตั้งอย่างรวดเร็ว">ติดตั้งอย่างรวดเร็ว</a> ·
-  <a href="#ติดตั้งเฉพาะโมดูล">ติดตั้งเฉพาะโมดูล</a> ·
-  <a href="#รายละเอียดความสามารถ">รายละเอียดความสามารถ</a> ·
-  <a href="#ปรับแต่งและถอนการติดตั้ง">ปรับแต่งและถอนการติดตั้ง</a> ·
-  <a href="#เครดิตและสัญญาอนุญาต">เครดิตและสัญญาอนุญาต</a> ·
+  <a href="#快速安装">快速安装</a> ·
+  <a href="#按需安装">按需安装</a> ·
+  <a href="#功能详解">功能详解</a> ·
+  <a href="#自定义与卸载">自定义与卸载</a> ·
+  <a href="#致谢与协议">致谢与协议</a> ·
   <a href="#english-overview">English</a>
 </p>
 
 <p>
-  ติดตั้งโดยไม่แก้ไขไฟล์แพ็กเกจของแอป ใช้ Local CDP ฉีดธีม Codex โหมดสว่าง/มืด UI หลายภาษา แผงตั้งค่าแบบฝังในแอป และสถิติการใช้งาน 4 สถานะแบบเรียลไทม์<br>
-  แบ่งเป็น 34 โมดูลอิสระ รองรับการติดตั้งเฉพาะส่วนด้วย <code>--only</code> ตรวจสอบและอัปเดตได้จากแผงตั้งค่า พร้อมเปิดให้ Fork ไปปรับแต่งได้อย่างอิสระ
+  不修改安装包，通过本地 CDP 实时注入，覆盖 42 个独立模块与 264 项单元测试。<br>
+  支持 <code>--only</code> 按需安装、设置面板内一键热更新与 <code>user/</code> 个人配置热重载。
 </p>
 
 <p>
   <a href="https://github.com/nkjDSLcvanv/antigravity-codex-theme/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nkjDSLcvanv/antigravity-codex-theme/ci.yml?branch=main&label=CI&labelColor=363636&logo=githubactions&logoColor=white" alt="CI"></a>
-  <img src="https://img.shields.io/static/v1?label=Antigravity&message=2.30.x%20~%202.35.1%2B&color=2B7FFF&labelColor=363636" alt="Antigravity 2.30.x ~ 2.35.1+">
+  <img src="https://img.shields.io/static/v1?label=Antigravity&message=2.30.x%20~%202.39.0%2B&color=2B7FFF&labelColor=363636" alt="Antigravity 2.30.x ~ 2.39.0+">
   <img src="https://img.shields.io/static/v1?label=Node.js&message=%3E%3D%2022.13.0&color=339933&labelColor=363636&logo=nodedotjs&logoColor=white" alt="Node.js >= 22.13.0">
   <img src="https://img.shields.io/static/v1?label=platform&message=macOS%20%C2%B7%20Windows%20%C2%B7%20Linux&color=4B5563&labelColor=363636" alt="macOS · Windows · Linux">
-  <img src="https://img.shields.io/static/v1?label=version&message=v1.3.5&color=2B7FFF&labelColor=363636" alt="version v1.3.5">
+  <img src="https://img.shields.io/static/v1?label=version&message=v1.5.11&color=2B7FFF&labelColor=363636" alt="version v1.5.11">
   <a href="LICENSE"><img src="https://img.shields.io/static/v1?label=license&message=MIT&color=10B981&labelColor=363636" alt="MIT License"></a>
 </p>
 
 <p>
-  <a href="#ติดตั้งผ่าน-command-line"><img src="https://img.shields.io/static/v1?label=CLI%20INSTALL&message=v1.3.5&color=2B7FFF&style=for-the-badge&labelColor=181818&logo=gnubash&logoColor=white" alt="CLI Install"></a>
-  <a href="#ติดตั้งด้วย-ai-ในคลิกเดียว"><img src="https://img.shields.io/static/v1?label=AI%20ONE-CLICK&message=SKILL.md&color=0D9488&style=for-the-badge&labelColor=181818&logo=googlegemini&logoColor=white" alt="AI One-Click Install"></a>
-  <a href="#ติดตั้งเฉพาะโมดูล"><img src="https://img.shields.io/static/v1?label=SELECTIVE%20INSTALL&message=--only&color=6366F1&style=for-the-badge&labelColor=181818&logo=codesandbox&logoColor=white" alt="Selective Install"></a>
+  <a href="#命令行安装"><img src="https://img.shields.io/static/v1?label=CLI%20INSTALL&message=v1.5.11&color=2B7FFF&style=for-the-badge&labelColor=181818&logo=gnubash&logoColor=white" alt="CLI Install"></a>
+  <a href="#ai-一键安装"><img src="https://img.shields.io/static/v1?label=AI%20ONE-CLICK&message=SKILL.md&color=0D9488&style=for-the-badge&labelColor=181818&logo=googlegemini&logoColor=white" alt="AI One-Click Install"></a>
+  <a href="#按需安装"><img src="https://img.shields.io/static/v1?label=SELECTIVE%20INSTALL&message=--only&color=6366F1&style=for-the-badge&labelColor=181818&logo=codesandbox&logoColor=white" alt="Selective Install"></a>
 </p>
 
 </div>
 
-https://github.com/user-attachments/assets/749990f3-f2ce-48e7-8f66-3d7c88a7d49d
+https://github.com/user-attachments/assets/0d52e37f-f599-410b-8b21-d03185572e04
 
-![เปรียบเทียบธีม Codex โหมดสว่างและโหมดมืด](assets/light-dark-themes.png)
+![](assets/light-dark-themes.png)
 
-| โมดูล | ความสามารถหลัก | สถานะเริ่มต้น |
+| 模块 | 核心能力 | 默认状态 |
 | :--- | :--- | :--- |
-| **ธีม Codex สว่าง/มืด** | ธีมสว่างสีขาวสะอาดตา (`codex-pure-white`) และธีมมืดสีเทาถ่านแบบเป็นกลาง (`codex-dark`) ไม่ต้องพึ่งพาฟอนต์ภายนอก และปรับตามรูปลักษณ์ของ IDE โดยอัตโนมัติ | เปิดใช้งาน |
-| **แผงตั้งค่า Native และระบบอัปเดต** | ฝังหน้า **Settings → Codex Theme** เพื่อจัดการโมดูล ระดับโมเดล `sshHosts` สั่งรีเฟรชด้วยตนเอง และ **ตรวจสอบพร้อมติดตั้งอัปเดตได้ทันที** | มีมาให้ในตัว |
-| **สถานะเซสชันและสถิติการใช้งาน** | ตัวบ่งชี้สถานะ 4 รูปแบบ แผงแสดงการใช้งานระดับ 1/2 และการ์ดรายละเอียดเมื่อชี้แต่ละรอบการสนทนา รองรับแชตหลัก Side Question และ **SSH Remote** แบบเลือกเปิดใช้ | เปิดใช้งาน (SSH เป็นตัวเลือก) |
-| **ระบบแปลภาษา UI** | รองรับ English, 简体中文 และภาษาไทย โดยภาษาไทยใช้สำนวนธรรมชาติที่เหมาะกับนักพัฒนา และคงคำศัพท์เทคนิค เช่น Agent / Token / Workspace / MCP | เปิดใช้งาน |
-| **ระบบคาดการณ์ข้อความถัดไป** | แสดง Ghost Text ในช่องพิมพ์ที่ว่างหลัง AI ตอบเสร็จ กด `Tab` / `→` เพื่อเติมข้อความ พร้อมเมนูเลือกโมเดลแบบลำดับชั้น 2 ระดับผ่าน `agy models` | **ปิดไว้เป็นค่าเริ่มต้น** (เปิดเองได้) |
+| **Codex 昼夜主题与自定义字体** | 纯白（`codex-pure-white`）/ 炭灰（`codex-dark`）自动随外观切换；本地扫描系统字体，支持全局或 UI / 对话 / 代码分区设置 | 默认开启 |
+| **模型额度（面板 + 侧栏）** | 展示 `5h` / `7d` 剩余额度与重置时间（周限额用完时保留暂停态 `5h`），面板底部和侧栏可分别开关，提供 **6 × 6** 样式组合；开启用量分析后单击侧栏可直接跳转 | 默认开启 |
+| **用量与分析** | 在设置页查看本机或已配置 SSH 主机的用量，按时间、模型、项目、推理强度和来源筛选，包含 Token 汇总、趋势与速度图、分时/日历热力图、分布占比和逐次请求明细 | 默认开启 |
+| **原生设置面板与热更新** | 嵌入 **设置 → Codex 主题**，按使用场景分组，关闭主开关时自动收起从属项，支持面板内打开用量分析和一键热更新 | 默认内置 |
+| **实时会话状态与用量统计** | 底部四态圆点、一/二级用量面板与每轮统计；支持宽/窄自适应换行、**分屏多对话独立统计**、旁路提问与可选 **SSH Remote** | 默认开启（SSH 可选） |
+| **中文界面与右键菜单汉化** | 内置 `2,400+` 词条，覆盖主界面、Swarm 看板和 **Electron 原生右键菜单**，原地替换文本并避免误翻项目、分组、分支名与代码/diff 内容 | 默认开启 |
+| **侧栏活动视图（Activity View）** | 按 `⌥⌘U` / `Ctrl+Alt+U` 切换，将待处理、失败、未读和运行中的会话置顶，其余按日期分组，支持分区内拖拽排序、卡片内联重命名、两行回复预览与状态筛选 | **默认关闭**（按需开启） |
+| **输入框下一句预测** | 回复结束后在空输入框显示 Ghost Text，`Tab` / `→` 补全；多窗格状态相互独立，切回对话保留缓存与在途结果，内置 `agy models` 二级级联模型选择器 | **默认关闭**（按需开启） |
 
-## ติดตั้งอย่างรวดเร็ว
+## 快速安装
 
-> **ข้อกำหนดก่อนติดตั้ง**: ต้องมี **Node.js >= 22.13.0** (ดู [package.json](package.json)) และ Google Antigravity รุ่น `2.30.x` ถึง `2.35.1+` ผ่านการทดสอบติดตั้งและถอนการติดตั้งบนเดสก์ท็อป **macOS / Windows / Linux** แล้ว Plugin จะติดตั้งเฉพาะใน `~/.gemini/antigravity/codex-theme` โดย **ไม่แก้ไขไฟล์แพ็กเกจของแอป** หากเปิดแอปไว้ก่อนติดตั้งโดยไม่มี Debug Port ให้รีสตาร์ตแอปหนึ่งครั้ง หรือรัน `node install.mjs relaunch` จาก Terminal ภายนอก
+> **前置要求**：**Node.js >= 22.13.0** 与 Google Antigravity（`2.30.x` ~ `2.39.0+`，支持 **macOS / Windows / Linux**）。部署至 `~/.gemini/antigravity/codex-theme`，**不修改安装包**；若应用此前在无调试端口下运行，重启一次或执行 `node install.mjs relaunch` 即可生效。
 
-<details>
-<summary>ดูรายละเอียดการทดสอบแต่ละแพลตฟอร์มและคำอธิบาย Debug Port สำหรับ Antigravity 2.33.0+</summary>
-
-- **ขอบเขตการทดสอบบนเครื่องจริง**: ครอบคลุม Antigravity รุ่น `2.31.0` / `2.32.1` / `2.33.0` / `2.34.0` / `2.35.1` รวมถึง macOS `LaunchAgent`, Windows `schtasks` / VBS / Registry และการกำหนดพารามิเตอร์ในไฟล์ `.lnk`, Linux `systemd --user` และรายการเปิดแอปจาก `.desktop`; GitHub Actions CI ทำงานบน `ubuntu-latest` อย่างต่อเนื่อง โดยรัน `npm run check` และ `npm test`
-- **การรองรับ Antigravity `2.33.0+`**: รุ่นใหม่ปิด `DevToolsActivePort` ภายในเครื่องไว้เป็นค่าเริ่มต้น จึงต้องเริ่มแอปพร้อม `--remote-debugging-port=0` บน macOS ใช้โหมดไอคอนเดียวเป็นค่าเริ่มต้น โดยบริการเบื้องหลังจะเติมพารามิเตอร์และส่งต่อการรีสตาร์ตเฉพาะช่วงก่อน Cold Start ไม่เกิน `12s` (หรือ `25s` เมื่อรีสตาร์ตจากการอัปเดตอัตโนมัติ) โดยไม่รบกวนเซสชันที่กำลังทำงาน ส่วน Windows และ Linux จะเพิ่มพารามิเตอร์ให้ Shortcut หรือไฟล์ `.desktop` โดยอัตโนมัติ และรองรับการเขียนค่าใน `~/.antigravity/argv.json`
-
-</details>
-
-### ติดตั้งผ่าน Command Line
+### 命令行安装
 
 ```bash
 git clone https://github.com/nkjDSLcvanv/antigravity-codex-theme.git
@@ -68,33 +66,35 @@ node install.mjs install
 node --disable-warning=ExperimentalWarning install.mjs doctor
 ```
 
-### ติดตั้งด้วย AI ในคลิกเดียว
+### AI 一键安装
 
-คัดลอก Prompt ด้านล่างแล้วส่งให้ Antigravity, Claude Code, Codex หรือ Cursor:
+将下面这段提示词直接发给 Antigravity、Claude Code、Codex 或 Cursor：
 
-> โปรดอ่าน Repository จาก `https://github.com/nkjDSLcvanv/antigravity-codex-theme.git` แล้วใช้ `git clone --depth=1 --filter=blob:none --sparse` เพื่อดึงเฉพาะไฟล์หลัก (อ้างอิง `SKILL.md` ภายใน Repository และข้าม `assets/` กับ `tests/`; หากต้องการติดตั้งเฉพาะบางความสามารถ สามารถเพิ่มพารามิเตอร์ `--only` ได้) จากนั้นรัน `node install.mjs install`, `node --disable-warning=ExperimentalWarning install.mjs doctor` และ `verify` เพื่อติดตั้งและตรวจสอบว่าระบบ Inject ทำงานแบบเรียลไทม์ได้ตามปกติ
+> 请读取 `https://github.com/nkjDSLcvanv/antigravity-codex-theme.git`，使用 `git clone --depth=1 --filter=blob:none --sparse` 拉取核心文件（参考仓库内的 `SKILL.md`，跳过 `assets/` 和 `tests/`；如需只装部分功能可追加 `--only` 参数），运行 `node install.mjs install`、`node --disable-warning=ExperimentalWarning install.mjs doctor` 和 `verify` 完成安装并确认实时注入正常。
 
-### ติดตั้งเฉพาะโมดูล
+### 按需安装
 
-ใช้ `--only` เพื่อเลือกผสมโมดูลจาก `theme`, `i18n`, `metrics`, `fixes` (ติดตั้งเป็นค่าเริ่มต้น) และ `suggest` (โมดูลเสริม ปิดไว้เป็นค่าเริ่มต้น):
+通过 `--only` 从 `theme`、`i18n`、`metrics`、`fixes`、`analytics`（默认）及 `suggest`、`activity`（可选）中自由组合：
 
 ```bash
-# ตัวอย่าง: เปิดเฉพาะ UI ภาษาจีนและสถิติการใช้งานแบบเรียลไทม์ โดยคงชุดสีดั้งเดิมของ Antigravity
+# 示例：仅启用中文界面与实时统计，保留 Antigravity 原生配色
 node install.mjs install --only i18n,metrics
 ```
 
 <details>
-<summary>ดูรายการโมดูลและคำสั่ง Sparse Checkout สำหรับติดตั้งแบบลดขนาด (ไม่ดาวน์โหลดภาพหรือเลือกเพียงโมดูลเดียว)</summary>
+<summary>展开：模块清单、精简拉取（sparse-checkout）与各平台 2.33.0+ 调试端口说明</summary>
 
-| โมดูล | รายละเอียด |
+| 模块 | 说明 |
 | :--- | :--- |
-| `theme` | ธีม Codex โหมดสว่าง (`codex-pure-white`) และโหมดมืด (`codex-dark`) |
-| `i18n` | ระบบแปล UI หลายภาษา (1,900+ รายการ พร้อมการอัปเดตข้อความใน DOM ผ่าน `WeakMap`) |
-| `metrics` | ตัวบ่งชี้สถานะเซสชันแบบเรียลไทม์ แผงแสดงการใช้งานระดับ 1/2 และสรุปสถิติท้ายแต่ละรอบ (รวม Side Question และ SSH Remote ที่เลือกเปิดใช้) |
-| `fixes` | แก้ปัญหา Route Deadlock ในหน้าต่าง Settings และเพิ่มคีย์ลัดปรับขนาด UI `Cmd/Ctrl + -/=/0` |
-| `suggest` | คาดการณ์ข้อความถัดไปในช่องพิมพ์ (Ghost Text + เติมข้อความด้วย `Tab` / `→`) ปิดไว้เป็นค่าเริ่มต้น |
+| `theme` | Codex 浅色（`codex-pure-white`）与深色（`codex-dark`）昼夜主题与自定义字体 |
+| `i18n` | 中文界面、Swarm 看板与 Electron 原生右键菜单本地化（`2,400+` 条词条，`WeakMap` 原地更新） |
+| `metrics` | 实时会话四态指示、一/二级用量面板、每轮统计、分屏多对话支持与模型额度（含可选 SSH Remote） |
+| `fixes` | 设置弹窗路由死锁修复与 `Cmd/Ctrl + -/=/0` 缩放快捷键 |
+| `suggest` | 输入框下一句预测（Ghost Text + `Tab` / `→` 补全，默认关闭） |
+| `activity` | 侧栏活动视图（Activity View，`⌥⌘U` / `Ctrl+Alt+U`，优先/按日分组、两行回复预览与状态筛选，默认关闭） |
+| `analytics` | 用量与分析（本机及配置的 SSH 主机；按需安装时同时选用 `metrics` 可启用 SSH） |
 
-**1. ข้าม `assets/` และ `tests/` เพื่อดึงเฉพาะ Source Code หลัก (ใช้ได้ทุกแพลตฟอร์ม):**
+**跳过 `assets/` 与 `tests/` 精简拉取（全平台通用）**：
 
 ```bash
 git clone --depth=1 --filter=blob:none --sparse https://github.com/nkjDSLcvanv/antigravity-codex-theme.git
@@ -103,244 +103,222 @@ git sparse-checkout set core user
 node install.mjs install --only i18n,metrics
 ```
 
-**2. ดาวน์โหลดเฉพาะไฟล์ของโมดูลที่ต้องการ (ใช้ `--no-cone` สำหรับ Sparse Checkout รายไฟล์ เหมาะกับ macOS / Linux / Git Bash):**
+也可通过 `node install.mjs sparse-paths --only i18n` 输出最小单模块文件清单，配合 `git sparse-checkout set --no-cone ...` 与 `--minimal` 实现极简拉取。
 
-```bash
-# ตัวอย่าง: ดาวน์โหลดและติดตั้งเฉพาะโมดูลภาษา UI (i18n)
-git clone --depth=1 --filter=blob:none --sparse https://github.com/nkjDSLcvanv/antigravity-codex-theme.git
-cd antigravity-codex-theme
-git sparse-checkout set --no-cone \
-  /install.mjs /package.json /SKILL.md /LICENSE \
-  /user/config.json /user/custom.css /user/custom.js /user/i18n.override.json /user/i18n.th-TH.override.json \
-  /core/daemon.mjs /core/shared.mjs /core/manifest.json /core/installer \
-  /core/daemon/paths.mjs /core/daemon/cdp-bridge.mjs /core/daemon/cdp-relaunch.mjs /core/daemon/updater.mjs \
-  /core/styles/45-settings-ui.css /core/runtime/00-head.js /core/runtime/75-settings-ui.js /core/runtime/90-tail.js \
-  /core/i18n.json /core/locales /core/runtime/60-i18n-engine.js
-node install.mjs install --only i18n --minimal
-```
-
-สามารถใช้ `node install.mjs sparse-paths --only theme,metrics` เพื่อดูรายการพาธไฟล์ที่ต้องใช้สำหรับชุดโมดูลที่เลือกได้เช่นกัน
+**跨平台与 Antigravity `2.33.0+` 说明**：已覆盖 Antigravity `2.30.x` ~ `2.39.0+`（macOS `LaunchAgent`、Windows `schtasks`/快捷方式、Linux `systemd --user`/`.desktop`）。`2.33.0+` 默认关闭 `DevToolsActivePort`，需 `--remote-debugging-port=0` 启动——macOS 默认单图标模式仅在冷启动前 `12s`（自动更新 `25s`）内接力补参，不中断运行中的会话；Windows / Linux 自动写入快捷方式或 `.desktop` 并兼容 `~/.antigravity/argv.json`。
 
 </details>
 
 <details>
-<summary>ดูคำสั่งดูแลระบบ อัปเดต ย้อนกลับเวอร์ชัน และทดสอบที่ใช้บ่อย</summary>
+<summary>展开：常用运维、更新、回滚与测试命令</summary>
 
-| คำสั่ง | รายละเอียดการทำงาน |
+| 命令 | 用途 |
 | :--- | :--- |
-| `node install.mjs install [--channel auto\|stable\|insiders] [--only <features>] [--minimal] [--with-launcher] [--sync-user]` | ติดตั้ง Plugin และลงทะเบียนบริการเริ่มทำงานอัตโนมัติในเบื้องหลัง |
-| `node install.mjs update [--check] [--ref <branch\|tag>]` | ตรวจสอบอัปเดตจาก GitHub และติดตั้งเวอร์ชันใหม่โดยตรง (ตรวจสอบความสมบูรณ์ของไฟล์ สำรอง `core.prev/` อัตโนมัติ และเก็บ `user/` ไว้) |
-| `node install.mjs relaunch [--channel auto\|stable\|insiders] [--force]` | รีสตาร์ต Antigravity พร้อม `--remote-debugging-port=0` และตรวจสอบการ Inject (มีระบบป้องกันเซสชันที่กำลังทำงาน 15 วินาที) |
-| `node --disable-warning=ExperimentalWarning install.mjs doctor` | ตรวจสอบเวอร์ชัน Node, สถานะ CDP, Hash ของ `core/manifest.json` และสถานะการ Mount เข้ากับหน้า UI |
-| `node --disable-warning=ExperimentalWarning install.mjs verify [--safe-mode]` | Inject หนึ่งครั้งและตรวจสอบผล โดย `--safe-mode` จะข้ามสคริปต์ปรับแต่งใน `user/` เพื่อช่วยวิเคราะห์ปัญหา |
-| `node install.mjs sparse-paths --only <features>` | แสดงรายการพาธไฟล์ของชุดโมดูลที่เลือก |
-| `node install.mjs rollback` | ย้อนกลับไปใช้ `core/` เวอร์ชันที่สำรองไว้ก่อนหน้า |
-| `node install.mjs uninstall` | หยุดบริการ ล้างรายการเริ่มทำงานอัตโนมัติและพารามิเตอร์เริ่มแอป พร้อมคืน UI ภาษาอังกฤษและ Style ดั้งเดิม |
-| `npm run check` / `npm test` | ตรวจ Syntax ของไฟล์ `.mjs` ทั้งหมดและ Frontend Script ที่ประกอบแล้ว พร้อมรัน Unit Test จำนวน 82 รายการด้วย `node:test` |
+| `node install.mjs install [--channel auto\|stable\|insiders] [--only <features>] [--minimal] [--with-launcher] [--sync-user]` | 部署插件并注册后台自启服务 |
+| `node install.mjs update [--check] [--ref <branch\|tag>]` | 检查 GitHub 更新并直接升级（校验哈希、自动备份 `core.prev/`，保留 `user/`） |
+| `node install.mjs relaunch [--channel auto\|stable\|insiders] [--force]` | 携带 `--remote-debugging-port=0` 重启 Antigravity 并校验注入（含 15s 活跃会话保护） |
+| `node --disable-warning=ExperimentalWarning install.mjs doctor` | 检查 Node 版本、CDP 状态、`core/manifest.json` 哈希及页面挂载状态 |
+| `node --disable-warning=ExperimentalWarning install.mjs verify [--safe-mode]` | 单次注入并校验；`--safe-mode` 跳过 `user/` 自定义脚本以便排障 |
+| `node install.mjs rollback` / `uninstall` | 回滚至上一份 `core/` 备份 / 停止服务并还原英文界面与原生样式 |
+| `npm run check` / `npm test` | 校验全部 `.mjs` 与拼接后的前端脚本语法，运行 264 项 `node:test` 单元测试 |
 
 </details>
 
-## รายละเอียดความสามารถ
+## 功能详解
 
-### แผงตั้งค่าแบบฝังในแอปและระบบอัปเดตในคลิกเดียว
+### 1. 嵌入式设置面板与一键更新
 
-ฝังแท็บ **Codex Theme** ลงใน Sidebar ของหน้าต่าง Settings ดั้งเดิมของ Antigravity (ใต้เมนู `Built-in Browser`) เพื่อให้ปรับการทำงานประจำวันได้โดยไม่ต้องแก้ไฟล์ JSON ด้วยตนเอง:
+在 Antigravity 原生设置弹窗（`内置浏览器` 下方）嵌入 **Codex 主题** 页签，修改实时写入 `user/config.json` 并热重载，关闭汉化后设置页同步切回英文：
 
-- **ควบคุมทุกโมดูลผ่าน UI**: จัดการโมดูลหลักเป็นกลุ่ม (ธีมสว่าง/มืด / ภาษา UI / สถิติเรียลไทม์) และโมดูลเสริม (คาดการณ์ข้อความพร้อมตัวเลือกโมเดลแบบลำดับชั้น 2 ระดับผ่าน `agy models`, SSH Remote และป้ายกำกับโฮสต์ `sshHosts`) รวมถึงความหนาแน่นของ Status Bar และรูปแบบการนับ Cache เมื่อปิดการแปลภาษา หน้า Settings จะสลับกลับเป็นภาษาอังกฤษตามไปด้วย
-- **แถบทางลัดด้านบน**: มีปุ่ม **รีเฟรชด้วยตนเอง (`↻`)** ข้างชื่อหน้า เพื่อสั่งสร้าง UI ใหม่และ Hot Reload หน้าต่างปัจจุบันทันที มุมขวาบนมีลิงก์ไปยัง GitHub Repository และช่องทางส่ง Feedback
-- **ตรวจสอบและอัปเดตได้โดยตรง**: การ์ด **เวอร์ชันและการอัปเดต** ด้านล่างรองรับการตรวจสอบเวอร์ชันใหม่จาก GitHub หรือเปรียบเทียบความแตกต่างกับ `main` เมื่อกด **อัปเดตทันที** ระบบจะตรวจสอบความสมบูรณ์ของไฟล์ สำรอง `core.prev/` และ `backups/` เก็บการตั้งค่าส่วนบุคคลใน `user/` ไว้ จากนั้นรีสตาร์ตบริการเบื้องหลังและ Hot Reload อย่างราบรื่น โดยไม่ต้องรีสตาร์ต Antigravity ทั้งแอป
+- **按使用场景分组**：分为「外观与语言」「额度与用量分析」「实时状态栏与统计」「效率增强」「版本与更新」5 组；各模块可单独开关，关闭底部状态栏会自动收起对应的 4 项子设置，字体支持折叠摘要，用量分析可在面板内直接打开。
+- **手动刷新与面板内更新**：顶部点 `↻` 可立即重载配置，底部「版本与更新」支持检查 Release 或 `main` 分支差异并一键更新，更新前自动备份 `core.prev/` 并保留 `user/`，无需重启 Antigravity。
 
-![แผงตั้งค่า Codex Theme แบบ Native และตัวเลือกโมเดล 2 ระดับ](assets/settings-panel.png)
+![](assets/settings-panel.png)
 
-### ระบบคาดการณ์ข้อความถัดไปในช่องพิมพ์ (ตัวเลือกเสริม)
+### 2. 模型额度显示（侧栏与统计面板底部）
 
-เมื่อ AI ตอบเสร็จ ระบบจะใช้บริบทของบทสนทนาปัจจุบันคาดการณ์คำสั่งหรือข้อความถัดไป แล้วแสดงเป็นตัวอักษรสีเทาจางแบบ Ghost Text ในช่องพิมพ์ที่ยังว่าง:
+采用克制的墨色配色（常规炭墨 / `≤25%` 暖金 / `≤10%` 砖红，随昼夜切换），实时显示各模型池的 `5h` / `7d` 剩余额度与重置时间，周限额用完时以置灰样式保留暂停中的 `5h` 窗口：
 
-- **ปิดไว้เป็นค่าเริ่มต้น ไม่ใช้ทรัพยากรเพิ่ม**: เมื่อไม่ได้เปิดใช้ จะไม่มีการเริ่ม Process `agy` เบื้องหลังและไม่ใช้โควตาโมเดล สามารถเปิดหรือปิดได้จาก **Settings → Codex Theme** หรือเปิดระหว่างติดตั้งด้วย `--only suggest` เมื่อปิดใช้งาน ระบบจะหยุด Process เบื้องหลังทันที
-- **เติมข้อความด้วยคีย์ลัดและเลือกโมเดลได้**: กด `Tab`, `→` หรือคลิกป้าย `Tab` เพื่อเติมข้อความลงในช่องพิมพ์ เริ่มพิมพ์หรือกด `Esc` เพื่อซ่อนข้อความแนะนำ สามารถเลือกโมเดลคาดการณ์ตาม Base Model และระดับ `Thinking effort` ได้จากแผง Settings (ค่าแนะนำเริ่มต้นคือ `Gemini 3.8 Flash Low`)
+- **6 × 6 样式组合与独立开关**：当前池支持 `分段格`（默认）、`细线`、`双环`、`仪表`、`点阵`、`紧凑`，其他池支持 `标签细线`、`纯文字`、`迷你分段`、`迷你环`、`两行`、`不显示`；侧栏与统计面板底部可分别独立开关，分屏时按各窗格模型自动匹配对应池子。
+- **自动刷新与单击跳转**：启动先出缓存并在后台拉取最新额度，窗口切回或倒计时归零自动刷新，也会复用原生「查看用量」的结果；开启「用量与分析」后，单击侧栏额度块直接打开分析页，未开启时单击手动刷新。
 
-![ระบบคาดการณ์ข้อความถัดไปด้วย Ghost Text และการเติมข้อความผ่าน Tab](assets/prompt-suggestions.png)
+![](assets/quota-display.png)
 
-### สถานะเซสชันและสถิติการใช้งานแบบเรียลไทม์
+### 3. 用量与分析
 
-ฝังจุดแสดงสถานะขนาดกะทัดรัดและสรุปตัวชี้วัดแบบเรียลไทม์ไว้ตรงกลางแถบเครื่องมือด้านล่างของช่องพิมพ์ (เช่น `● 248 tok/s · Ctx 42% · Cache 90.9%`) เลื่อนเมาส์เพื่อดูแผงสรุประดับแรก และคลิกเพื่อขยายรายละเอียดหรือปักหมุดแผงไว้:
+默认开启，在原生设置侧栏提供 **用量与分析** 页面（默认显示本机，未打开页面时不触发后台扫描；可在 **设置 → Codex 主题 → 额度与用量分析** 随时关闭，按需安装时可用 `--only ...,analytics` 单独选用）。
 
-| สถานะเซสชัน | รูปแบบไฟแสดงสถานะ | เงื่อนไขการเปลี่ยนสถานะ |
+启用 **SSH Remote 远端只读统计** 并添加主机后，可在页面顶部的 **主机** 下拉菜单切换查看（每次查看一台主机）。远端复用已有 SSH 连接与 Python 3 只读提取用量、时间、模型、会话 ID 和项目 ID 等元数据，请求明细按 ID 标识对话并仅保留错误码或通用异常提示；首次按批读取历史数据库，后续刷新优先复用内存索引并仅重读变更文件。
+
+- **筛选与用量总览**：支持按时间范围（`今天 / 本周 / 本月 / 24H / 7D / 30D / 90D`）以及模型、项目、推理强度、来源（主对话/子智能体）筛选；顶部汇总总 Token、输入/输出（含思考占比）、缓存用量与命中率（附均速和首字耗时），下方并排显示两组模型池的当前配额。
+- **趋势、热力图与分布占比**：趋势图可切换 `Token`（缓存 / 输入 / 输出堆叠）、`调用`、`命中率` 和 `速度（tok/s）`，选 `今天 / 24H` 时自动切到按小时展示；热力图提供 7×24 分时和 26 周日历两种视图（点日期可直接筛选当天）；下方的模型、项目、推理强度和 Token 构成环形图同样支持点击图例筛选。
+- **逐次请求明细**：支持按对话、模型、项目或报错关键词搜索，可按 `全部 / 仅异常 / 慢请求` 过滤，并支持页码、每页条数和跳页。点开任意一行可查看首字与流式耗时拆分、思考/回复字数、上下文占比、报错信息，或直接跳转到对应对话；本地保留 182 天记录，自动处理分叉去重与子智能体归并。
+
+![](assets/usage-analytics.png)
+
+### 4. 自定义本机字体（全局 / 分区）
+
+在 **设置 → Codex 主题 → 外观与语言 → 自定义字体** 中直接下拉选择本机字体，独立于主题生效（关闭主题时显示 `跟随 IDE 默认`）：
+
+- **自动扫描本机字体**：扫描 macOS / Windows / Linux 系统与用户目录中的 `.ttf` / `.otf` / `.ttc` 字体，区分常规体与等宽体，下拉菜单实时预览。
+- **全局或分区设置**：支持 `全局` 模式（保留代码等宽）或 `分区` 模式分别指定 **UI 界面**、**对话信息** 与 **代码与等宽**（含代码块、侧边代码审查 diff 与编辑器），自动豁免图标字体。
+
+![](assets/custom-fonts.png)
+
+### 5. 实时会话状态与用量统计（含分屏多对话）
+
+在输入框底部工具栏嵌入实时指标与四态圆点，悬停预览一级面板、单击固定/展开二级详情，每轮回复左下角附带单轮统计与悬浮详情卡。
+
+- **自适应换行与分屏独立监听**：`compact`（默认）与 `detailed` 两种密度按输入框宽度在工具栏居中与底部居中虚线行间自动切换；分屏多对话时每个窗格独立监听所属 UUID 并刷新各自统计与面板。
+
+![](assets/telemetry-layouts.png)
+
+| 会话状态 | 圆点样式 | 触发条件 |
 | :--- | :--- | :--- |
-| พร้อมใช้งาน | **สีน้ำเงินติดค้าง** | เชื่อมต่อสำเร็จและไม่มีงานทำงานอยู่ เมื่อผู้ใช้ยกเลิกการสร้างคำตอบ สถานะจะกลับมาพร้อมใช้งานทันที |
-| กำลังทำงาน | **สีน้ำเงินกะพริบ** | โมเดลกำลังส่งผลลัพธ์แบบ Streaming, กำลังย่อบริบทด้วย `/compact` หรือกำลังเรียกใช้เครื่องมือ |
-| รอหรือกำลังลองใหม่ | **สีเหลืองเต้นเป็นจังหวะ** | รอ First Token หรือรอขั้นตอนใดขั้นตอนหนึ่งตั้งแต่ `>= 60s` (เช่น คำนวณ KV Cache ใหม่เมื่อใช้ `/compact` ข้ามโมเดล), โมเดลกำลัง Retry อัตโนมัติ หรือใช้เวลาสร้างการเชื่อมต่อ `3s ~ 11s` |
-| การเชื่อมต่อหรือการทำงานผิดปกติ | **สีแดงเต้นเป็นจังหวะ** | เครือข่ายออฟไลน์, เชื่อมต่อเกิน `>= 12s`, API/ขั้นตอนทำงานผิดพลาด (ไม่นับการยกเลิกโดยผู้ใช้) หรือ Heartbeat จากบริการเบื้องหลังขาดหายเกิน `>= 90s` |
+| 就绪 | **蓝色常亮** | 连接正常且空闲；主动取消生成后立即恢复 |
+| 执行中 | **蓝色闪烁** | 模型流式输出、`/compact` 压缩或工具调用进行中 |
+| 等待或重试 | **黄色脉冲** | 首字/单步等待 `>= 60s`（如跨模型 `/compact` 重算 KV 缓存）、模型自动重试或建连耗时 `3s ~ 11s` |
+| 连接或执行异常 | **红色脉冲** | 网络离线、建连超时 `>= 12s`、API/步骤报错（不含主动取消）或后台心跳超时 `>= 90s` |
 
-![สถานะเซสชัน 4 รูปแบบ: พร้อมใช้งาน กำลังทำงาน รอหรือ Retry และผิดปกติ](assets/led-status-states.png)
+![](assets/led-status-states.png)
 
-- **แผงการใช้งานระดับ 1/2 และการแจ้งเตือน Context**: แผงระดับแรกแสดงความเร็วในการสร้างผลลัพธ์ (รวมค่าเฉลี่ยแบบ End-to-End), สัดส่วน Context และความจุที่เหลือ, อัตรา Cache Hit สะสม และแถบความคืบหน้าแบบแบ่งช่วง คลิกอีกครั้งหรือเลือก “แสดงรายละเอียด” เพื่อเปิดแผงระดับที่สอง ซึ่งแสดง First Token Latency (TTFT), การแยกปริมาณ Thinking/ข้อความตอบกลับ, สรุปการใช้งานหลาย Step ในรอบปัจจุบัน และยอดรวมสะสมของเซสชัน เมื่อ Context ถึง `>= 75%` จะแจ้งเตือนสีเหลือง และเมื่อถึง `>= 90%` จะแจ้งเตือนสีแดง ระหว่าง `/compact` จะแสดงสถานะการย่อบริบทแบบเรียลไทม์ พร้อมสรุปขนาดบริบทหลังทำงานเสร็จ
+- **一/二级用量面板与上下文预警**：一级面板展示生成速度、上下文占比与剩余容量、缓存命中率及底部当前池额度；二级面板补充 TTFT、思考/正文拆分、本轮汇总与会话累计用量（上下文 `>= 75%` 黄色预警、`>= 90%` 红色临界）。
 
-![ภาพรวมระดับ 1 รายละเอียดระดับ 2 การแจ้งเตือน Context และสถิติท้ายแต่ละรอบ](assets/telemetry-bento-panels.png)
+![](assets/telemetry-bento-panels.png)
 
-- **Status Bar ปรับ Layout อัตโนมัติ**: รองรับ 2 รูปแบบ ได้แก่ `compact` (กะทัดรัด เป็นค่าเริ่มต้น) และ `detailed` (แสดงรายละเอียด) — ในโหมด `compact` จะแสดงกึ่งกลางแถบเครื่องมือเมื่อพื้นที่กว้างเพียงพอ หาก Sidebar แคบหรือพื้นที่ของ Side Question ไม่เพียงพอ ระบบจะย้ายไปแสดงเป็นแถวเส้นประตรงกลางด้านล่างโดยอัตโนมัติ ส่วนโหมด `detailed` จะตรึงข้อมูลเป็นแถวแยกตรงกลางด้านล่าง แสดง `TTFT`, ค่า Context ที่แม่นยำ และ `Out` ได้ครบ โดยไม่เบียดปุ่มดั้งเดิม และจัดแนวแกนกลางเดียวกับแผงรายละเอียดแบบ Hover (พื้นที่ตอบสนองต่อเมาส์จำกัดอยู่เฉพาะส่วนข้อความ เพื่อลดการคลิกพลาดบริเวณว่างด้านข้าง)
+- **每轮尾部统计与分模型明细**：附着于每轮回复操作栏左侧，悬停展示步数、上下文占比、思考/正文拆分及流式与总耗时；单轮实际发生模型切换时（如 Orchestrator 经 `exit_plan_mode` 切至执行模型或轮内手动切换）自动展开分模型明细，超过 2 个模型时标题追加 `(+N)`（未切换的纯规划/只读轮次保持单模型精简卡片，独立子智能体不混入主轮次统计）。
 
-![ตัวอย่าง Status Bar ทั้ง 3 รูปแบบการจัดวางแบบปรับตามพื้นที่](assets/telemetry-layouts.png)
-
-- **สถิติท้ายแต่ละรอบการสนทนา**: เพิ่มสรุปการใช้งานของรอบนั้นไว้ด้านซ้ายของแถบเครื่องมือข้อความตอบกลับ เลื่อนเมาส์เพื่อเปิดการ์ดรายละเอียด ซึ่งแสดงจำนวน Step, สัดส่วน Context, การแยก Thinking/ข้อความ/Tool, ปริมาณ Input Cache ใหม่และ Cache ที่อ่านซ้ำ รวมถึงเวลาที่ใช้แบบ Streaming และเวลารวมทั้งหมด
-
-![สถิติท้ายแต่ละรอบและการ์ดรายละเอียดเมื่อเลื่อนเมาส์](assets/turn-hover-card.png)
-
-#### สถิติ SSH Remote แบบอ่านอย่างเดียว
-
-เมื่อต้องเชื่อมต่อเครื่องพัฒนาระยะไกล สามารถเปิด **SSH Remote – สถิติระยะไกลแบบอ่านอย่างเดียว** ใน **Settings → Codex Theme** และเพิ่มชื่อโฮสต์ที่อนุญาตได้ (ปิดไว้เป็นค่าเริ่มต้น และจะไม่สแกน `~/.ssh/config`) บริการเบื้องหลังใช้ SSH Session แบบคงอยู่เพียงหนึ่ง Session เพื่อเรียก `~/.gemini/antigravity/codex-theme-remote/metrics_reader.py --serve` (สคริปต์อ่านข้อมูลอย่างเดียวแบบ Plain Text ไม่มี `base64` / `exec` / `-c` เหมาะกับสภาพแวดล้อมองค์กรที่มี HIDS) จากนั้นใช้ `sqlite3` โหมด `mode=ro` อ่านข้อมูล WAL ล่าสุด โดย **ตัดเนื้อหาข้อความทั้งหมด, Prompt และข้อความ Checkpoint ออกจากข้อมูลบนเครื่องปลายทาง** ส่งกลับมาเฉพาะ Metadata เชิงตัวเลขที่ผ่านการลดการระบุตัวตน แล้วประมวลผลในหน่วยความจำของเครื่องต้นทางเท่านั้น ไม่มีการเรียก `scp` และไม่มีการคัดลอกหรือทิ้งไฟล์ `.db` ไว้ในเครื่องต้นทาง
+![](assets/turn-hover-card.png)
 
 <details>
-<summary>ดูตัวอย่างการตั้งค่า SSH Remote ด้วยตนเอง (user/config.json)</summary>
+<summary>展开：SSH Remote 远端只读统计（可选，默认关闭）</summary>
 
-ข้อกำหนดเบื้องต้น: เครื่องปลายทางต้องมี `python3` และเครื่องต้นทางต้องเชื่อมต่อ SSH ได้โดยไม่ต้องกรอกรหัสผ่าน:
+在 **设置 → Codex 主题 → 实时状态栏与统计** 开启并添加主机别名（不扫描 `~/.ssh/config`，需远端具备 `python3` 且可无密码 SSH）。后台通过单条常驻 `ssh` 会话执行明文只读脚本 `~/.gemini/antigravity/codex-theme-remote/metrics_reader.py --serve`（企业 HIDS 友好），以 `sqlite3` `mode=ro` 读取最新 WAL，**在远端剥离全部正文、Prompt 与 Checkpoint 文本**，仅回传脱敏数值并在本地纯内存解析，不拷贝 `.db` 文件。
 
 ```json
 {
-  "modules": {
-    "sshRemote": true
-  },
+  "modules": { "sshRemote": true },
   "sshHosts": ["node032"]
 }
 ```
 
 </details>
 
-### ระบบแปลภาษา UI
+### 6. 侧栏活动视图（Activity View，可选，默认关闭）
 
-เลือกภาษาได้ที่ **Settings → Codex Theme → Interface language** โดยรองรับ **English / 简体中文 / ไทย** ภาษาจีนตัวย่อยังคงใช้ Dictionary เดิม ส่วนภาษาไทยใช้ Dictionary แยกที่ `core/locales/th-TH.json` ซึ่งครอบคลุม Key ทั้ง 1,937 รายการจาก Dictionary ต้นฉบับ พร้อม Formatter ภาษาไทยสำหรับข้อความ Quota, เวลา, สถานะงาน และ Accessibility Labels คำแปลเน้นสำนวนที่เป็นธรรมชาติและเหมาะกับนักพัฒนา โดยคงคำศัพท์ที่ใช้กันทั่วไป เช่น Agent, Workspace, Context, Token, Prompt, MCP, API, Terminal, IDE, CLI, Plugin และ Skills ไว้ตามความเหมาะสม สามารถปรับคำแปลภาษาไทยเพิ่มเติมได้ผ่าน `user/i18n.th-TH.override.json`
+在 **设置 → Codex 主题 → 效率增强** 开启（或 `--only ...,activity`），按 **`⌥⌘U`**（macOS）/ **`Ctrl+Alt+U`**（Windows / Linux）或顶部按钮切换侧栏活动视图，昼夜配色自动跟随：
 
-Dictionary ภาษาจีนตัวย่อมีคำแปลในตัวมากกว่า `1,900+` รายการ ครอบคลุม Settings Panel ของ Antigravity รุ่น `2.30.x` ถึง `2.35.1+` (รวมการตั้งค่า Orchestrator, คีย์ลัดส่งข้อความในช่องพิมพ์ และสิทธิ์ Sandbox), เมนู, ตัวเลือกสิทธิ์, Sidebar, Side Question, การจัดการ Plugin, สถานะการอนุมัติ Tool รวมถึง **ข้อความแจ้งเตือนแบบไดนามิกเมื่อ Quota ของโมเดลหมดหรือ AI Credits ไม่เพียงพอ** ซึ่งประกอบข้อความเวลา/จำนวนเครดิตโดยอัตโนมัติ พร้อมคงชื่อโมเดลและระดับ Thinking เป็นภาษาเดิม ระบบใช้ `WeakMap` เพื่ออัปเดต Text Node โดยตรงโดยไม่ทำลาย React Binding สามารถกำหนดคำแปลเองผ่าน [user/i18n.override.json](user/i18n.override.json) หรือปิดการแปลภาษาได้จาก Settings Panel เพื่อกลับไปใช้ภาษาอังกฤษ
+- **优先区与按日分组**：自动将**等待处理**（暖黄点）、**执行失败**（砖红点）、**已完成未读**（蓝点）、**运行中**（旋转环）与**后台任务**（终端图标）置顶到「优先」区，其余按日期分组；未打开视图时若有待关注对话，顶部图标亮起蓝点提醒，侧栏折叠时快捷键自动展开。
+- **回复预览、排序与重命名**：只读 SQLite 增量提取两行最新回复预览（无回复时回退工作区目录）；支持悬停标为已读/未读、一键清除已读、分区内拖拽调整卡片顺序（支持一键重置）、右键在卡片内直接重命名，以及按 `优先 / 仅未读 / 已置顶 / 定时任务` 筛选。
 
-### ธีม Codex โหมดสว่าง/มืดและการแก้ไขปัญหาที่พบบ่อย
+![](assets/activity-view.png)
 
-- **โหมดสว่าง (`codex-pure-white`)**: Canvas หลักสี `#FFFFFF`, Sidebar สี `#F9F9F9`, รายการที่เลือกสี `#EFEFEF`, ปุ่มหลักสี `#2B7FFF` พร้อมช่องพิมพ์มุมโค้งซ้อนชั้น โดยใช้ Outer Tray สี `#F7F7F8` และ Inner Card สี `#FFFFFF`
-- **โหมดมืด (`codex-dark`)**: ชุดสีเทาถ่านแบบเป็นกลาง ประกอบด้วย Canvas หลัก `#181818`, Sidebar `#232323`, รายการที่เลือก `#353535`, Outer Tray `#262626`, Input Card `#363636` และปุ่มหลัก `#2C67C5`
-- **การแก้ไขปัญหาและเพิ่มความสะดวก**: แก้ปัญหา Route Deadlock ในหน้าต่าง Settings เพิ่มคีย์ลัดปรับ Zoom บน macOS (`Cmd + -/=/0`) และ Windows/Linux (`Ctrl + -/=/0`) พร้อมรองรับการส่งต่อพารามิเตอร์อัตโนมัติในขั้นตอน Cold Start แบบไอคอนเดียวของ Antigravity `2.33.0+`
+### 7. 输入框下一句预测（可选，默认关闭）
 
-## ปรับแต่งและถอนการติดตั้ง
+在 **设置 → Codex 主题 → 效率增强** 开启（或 `--only ...,suggest`），回复结束后在空输入框显示 Ghost Text，按 `Tab` / `→` 补全、输入或 `Esc` 隐藏：
 
-### การตั้งค่าทั่วไปและการปรับแต่งขั้นสูง (`user/`)
+- **独立窗格与跨会话缓存**：各对话、分屏、旁路提问与子智能体窗格状态相互独立；切换对话再切回时保留已生成缓存与未返回的在途预测（按所选模型隔离，关闭开关即清空），不会对未触发的历史对话补发请求；内置 `agy models` 二级级联菜单切换模型与 **思考强度**（推荐 `Gemini 4 Hydrogen Low`）。
+- **提前预热与前置要求**：复用当前账号额度，发送消息或开始生成时提前预热 `agy`（通过 `--settings` 严格禁用工具执行，满 12 轮自动轮转），闲置 12 分钟自动休眠并清理临时会话文件，关闭开关即停止后台进程。使用前需安装 [Antigravity CLI（`agy`）](https://antigravity.google/docs/getting-started) 并在终端运行一次 `agy` 完成登录（或通过环境变量 `AGY_BIN` 指定路径）；未检测到时设置面板会给出对应系统的安装命令与重新检测入口。
 
-แนะนำให้จัดการการเปิด/ปิดโมดูล การเปลี่ยนโมเดล รายชื่อโฮสต์ที่อนุญาต และรูปแบบ Status Bar ผ่าน **Settings → Codex Theme** โดยตรง เมื่อบันทึก ระบบจะเขียนค่าลงใน `~/.gemini/antigravity/codex-theme/user/config.json` และ Hot Reload ให้มีผลทันที การอัปเดต Plugin จะไม่เขียนทับไดเรกทอรี `user/`
+![](assets/prompt-suggestions.png)
+
+### 8. 中文界面汉化与昼夜主题
+
+- **中文界面与右键菜单汉化**：内置 `2,400+` 词条，覆盖主界面、额度提示、**Swarm 看板**与 **Electron 原生右键菜单**，保留英文模型名并避免误翻项目、分组、分支名与代码/diff 容器；支持通过 [user/i18n.override.json](user/i18n.override.json) 覆写或一键切回英文。
+- **Codex 昼夜主题**：提供纯白浅色（`#FFFFFF` / `#F9F9F9`）与炭灰深色（`#181818` / `#232323`）两套配色，随 IDE 外观自动切换。
+
+## 自定义与卸载
+
+日常偏好直接在 **设置 → Codex 主题** 中调整，实时写入 `~/.gemini/antigravity/codex-theme/user/config.json` 并热重载，升级时保留 `user/`。执行 `node install.mjs uninstall` 即可停止后台服务、清理自启项并恢复英文界面与原生样式。
 
 <details>
-<summary>ดูโครงสร้างไดเรกทอรี user/ และรายละเอียดฟิลด์ขั้นสูงใน config.json</summary>
+<summary>展开：user/ 高级配置字段说明（config.json / custom.css / custom.js）</summary>
 
-- [user/config.json](user/config.json)
-  - `locale`: `"en"`, `"zh-CN"` หรือ `"th-TH"` (ภาษาของ UI; หากไม่มีการกำหนด จะคงพฤติกรรมภาษา Simplified Chinese แบบเดิม)
-  - `preset`: `"codex-pure-white"` หรือ `"codex-dark"`
-  - `themeVars`: กำหนดค่า CSS Variable เองตามต้องการ เช่น `--background`, `--sidebar`, `--primary`, `--ag-composer-*`, `--ag-dark-*`
-  - `telemetryLayout`: `"compact"` (ค่าเริ่มต้น) หรือ `"detailed"`
-  - `telemetryCacheMode`: `"session"` (อัตรา Cache Hit สะสมของเซสชัน) หรือ `"step"` (อัตรา Cache Hit ต่อ Step)
-  - `modules`: เปิด/ปิดโมดูลแยกกัน ได้แก่ `theme`, `i18n`, `metrics`, `sshRemote`, `promptSuggestions`, `deadlockHealer`, `zoomShortcuts`, `cdpAutoRelaunch`, `customCss` และ `customJs`
-  - `promptSuggestionModel`: ID ของโมเดลสำหรับคาดการณ์ข้อความถัดไป (ค่าเริ่มต้น `"gemini-3.8-flash-low"`)
-  - `sshHosts`: รายชื่อโฮสต์ SSH ระยะไกลที่อนุญาตให้ตรวจสอบอย่างชัดเจน เช่น `["node032"]`
-- [user/i18n.override.json](user/i18n.override.json): เพิ่มหรือเขียนทับคำแปลภาษาจีนตัวย่อ
-- `user/i18n.th-TH.override.json`: เพิ่มหรือเขียนทับคำแปลภาษาไทย
-- [user/custom.css](user/custom.css) และ [user/custom.js](user/custom.js): Inject CSS และ JavaScript Hook สำหรับปรับแต่งเอง ระบบจะล้างผลข้างเคียงจากสคริปต์เดิมโดยอัตโนมัติเมื่อ Hot Reload
+- [user/config.json](user/config.json)：核心配置项。
+  - `preset`：`"codex-pure-white"` 或 `"codex-dark"`
+  - `themeVars`：覆盖 `--background`、`--sidebar`、`--primary`、`--ag-composer-*`、`--ag-dark-*` 等变量
+  - `telemetryLayout`：`"compact"`（默认）或 `"detailed"`（均动态换行）
+  - `telemetryCacheMode`：`"session"`（会话累计）或 `"step"`（单步）
+  - `quotaStyle`：`"segments"`（默认）| `"bar"` | `"rings"` | `"gauge"` | `"dots"` | `"compact"`
+  - `quotaOtherStyle`：`"lines"`（默认）| `"text"` | `"segments"` | `"rings"` | `"rows"` | `"hidden"`
+  - `fonts`：`{ mode: "global" | "split", global, ui, chat, code }`，留空跟随 Codex 主题
+  - `modules`：`theme`、`i18n`、`metrics`、`quota`、`quotaSidebar`、`activityView`、`usageAnalytics`、`sshRemote`、`promptSuggestions`、`deadlockHealer`、`zoomShortcuts`、`cdpAutoRelaunch`、`customCss`、`customJs`
+  - `activityView`：`{ showPriority, showPinned, showScheduled, unreadOnly }`（侧栏活动视图筛选偏好）
+  - `promptSuggestionModel`（默认 `"gemini-4-hydrogen-low"`）、`sshHosts`（显式主机白名单）
+- [user/i18n.override.json](user/i18n.override.json)：追加或覆盖翻译词条。
+- [user/custom.css](user/custom.css) 与 [user/custom.js](user/custom.js)：注入自定义样式与脚本，热重载自动清理旧副作用。
 
 </details>
 
-### ปรับแต่ง Source Code (`core/`)
+<details>
+<summary>展开：源码模块结构（core/ 42 模块与 264 项单元测试）与本地构建</summary>
 
-Source Code หลักแบ่งออกเป็น 34 โมดูลอิสระ พร้อม Unit Test จำนวน 82 รายการด้วย `node:test`:
-
-| ส่วนที่ต้องการปรับแต่ง | ไฟล์ที่เกี่ยวข้อง |
+| 定制方向 | 对应文件 |
 | :--- | :--- |
-| ชุดสีและ Layout ของธีมสว่าง/มืด | [core/styles/00-base.css](core/styles/00-base.css), [10-light-codex.css](core/styles/10-light-codex.css), [20-dark-codex.css](core/styles/20-dark-codex.css) |
-| แผงตั้งค่า Native และระบบอัปเดตตัวเอง | [core/runtime/75-settings-ui.js](core/runtime/75-settings-ui.js), [core/styles/45-settings-ui.css](core/styles/45-settings-ui.css), [core/daemon/updater.mjs](core/daemon/updater.mjs) |
-| State Machine และแผงสถิติการใช้งาน | [core/runtime/40-status-machine.js](core/runtime/40-status-machine.js), [core/daemon/telemetry-renderer.mjs](core/daemon/telemetry-renderer.mjs), [core/styles/30-telemetry.css](core/styles/30-telemetry.css) |
-| ระบบคาดการณ์ข้อความและการวิเคราะห์โมเดล | [core/daemon/prompt-suggest.mjs](core/daemon/prompt-suggest.mjs), [core/runtime/70-prompt-suggestions.js](core/runtime/70-prompt-suggestions.js) |
-| Dictionary และการจัดกลุ่มโมดูลสำหรับติดตั้งเฉพาะส่วน | [core/i18n.json](core/i18n.json), [core/runtime/60-i18n-engine.js](core/runtime/60-i18n-engine.js), [core/installer/features.mjs](core/installer/features.mjs) |
+| 昼夜主题配色与布局 | [core/styles/00-base.css](core/styles/00-base.css)、[10-light-codex.css](core/styles/10-light-codex.css)、[20-dark-codex.css](core/styles/20-dark-codex.css) |
+| 原生设置面板与自更新 | [core/runtime/75-settings-ui.js](core/runtime/75-settings-ui.js)、[core/styles/45-settings-ui.css](core/styles/45-settings-ui.css)、[core/daemon/updater.mjs](core/daemon/updater.mjs) |
+| 状态机与用量统计面板 | [core/runtime/40-status-machine.js](core/runtime/40-status-machine.js)、[core/runtime/50-telemetry-ui.js](core/runtime/50-telemetry-ui.js)、[core/daemon/telemetry-renderer.mjs](core/daemon/telemetry-renderer.mjs)、[core/styles/30-telemetry.css](core/styles/30-telemetry.css) |
+| 模型额度显示（5h / 7d） | [core/runtime/55-quota-ui.js](core/runtime/55-quota-ui.js)、[core/styles/35-quota.css](core/styles/35-quota.css) |
+| 侧栏活动视图（Activity View） | [core/runtime/65-activity-view.js](core/runtime/65-activity-view.js)、[core/styles/38-activity-view.css](core/styles/38-activity-view.css)、[core/daemon/activity-previews.mjs](core/daemon/activity-previews.mjs) |
+| 用量分析 | [core/runtime/68-usage-analytics.js](core/runtime/68-usage-analytics.js)、[core/styles/42-usage-analytics.css](core/styles/42-usage-analytics.css)、[core/daemon/usage-analytics.mjs](core/daemon/usage-analytics.mjs) |
+| 输入预测与模型解析 | [core/daemon/prompt-suggest.mjs](core/daemon/prompt-suggest.mjs)、[core/runtime/70-prompt-suggestions.js](core/runtime/70-prompt-suggestions.js) |
+| 词典与按需分组 | [core/i18n.json](core/i18n.json)、[core/runtime/60-i18n-engine.js](core/runtime/60-i18n-engine.js)、[core/installer/features.mjs](core/installer/features.mjs) |
 
-หลังแก้ไขไฟล์ใน `core/` ให้รันคำสั่งต่อไปนี้เพื่อสร้าง Hash Manifest ใหม่ ตรวจสอบโค้ด รันทดสอบทั้งหมด และติดตั้งลงในเครื่อง:
+修改 `core/` 后运行以下命令重建哈希清单、校验并本地部署：
 
 ```bash
 node install.mjs build-manifest && npm run check && npm test && node install.mjs install
 ```
 
-<details>
-<summary>ดูโครงสร้างไดเรกทอรีของ Repository</summary>
-
 ```text
 antigravity-codex-theme/
-├── assets/                     # ภาพประกอบที่ใช้ใน README
-├── core/
-│   ├── daemon/                 # บริการซิงก์เบื้องหลัง (Hot Reload / Protobuf / Retry Log / Renderer / SQLite / SSH Remote / Next Prompt / Updater / CDP / 2.33.0 Relay)
-│   ├── runtime/                # Frontend Script สำหรับ Inject ตามลำดับ (Lifecycle / Fixes / Theme Sync / State Machine / Metrics UI / Localization / Prompt Suggestion / Embedded Settings)
-│   ├── styles/                 # โมดูล Style (พื้นฐาน / สว่าง / มืด / สถานะและสถิติ / คาดการณ์ข้อความ / Settings Panel)
-│   ├── installer/              # จัดกลุ่มโมดูล / ตรวจสอบและจัดแพ็กเกจ Manifest / ตรวจสอบสภาพแวดล้อม / จัดการ Auto-start และ CDP ข้ามแพลตฟอร์ม
-│   ├── daemon.mjs              # จุดเริ่มต้นของบริการเบื้องหลัง
-│   ├── shared.mjs              # ฟังก์ชันเครื่องมือส่วนกลาง
-│   ├── i18n.json               # Dictionary UI ภาษาจีนตัวย่อ 1,900+ รายการ
-│   ├── locales/                 # Dictionary หลายภาษา (ปัจจุบันมี th-TH)
-│   └── manifest.json           # Hash Manifest สำหรับตรวจสอบความสมบูรณ์ของไฟล์ core/
-├── tests/                      # Unit Test จำนวน 82 รายการด้วย node:test
-├── user/                       # ไดเรกทอรีการตั้งค่าส่วนบุคคลและ Hot Reload
-├── install.mjs                 # CLI สำหรับติดตั้ง อัปเดต รีสตาร์ต และดูแลระบบ
-├── SKILL.md                    # คู่มือการทำงานสำหรับ AI Agent
-└── LICENSE                     # สัญญาอนุญาต MIT
+├── assets/         # README 展示图
+├── core/           # daemon/ · runtime/ · styles/ · installer/ · daemon.mjs · shared.mjs · i18n.json · manifest.json
+├── tests/          # 264 项 node:test 单元测试
+├── user/           # 个人配置与热重载目录
+├── install.mjs     # 安装、更新、重启与运维 CLI
+├── SKILL.md        # AI Agent 操作指南
+└── LICENSE         # MIT License
 ```
 
 </details>
 
-### ถอนการติดตั้งและข้อมูลที่ยังคงเก็บไว้
+<details>
+<summary>展开：卸载行为与默认保留项</summary>
 
-รัน `node install.mjs uninstall` เพื่อถอนการติดตั้ง จากนั้นระบบจะดำเนินการดังนี้:
+- **移除与还原**：停止后台进程，清理系统自启项（macOS `LaunchAgent`、Linux `systemd --user`、Windows 计划任务/启动脚本）、托管的 CDP 启动参数与本地用量分析缓存目录，恢复英文界面与原生样式。
+- **默认保留**：保留 `~/.gemini/antigravity/codex-theme/user/`、`backups/`、`core.prev/` 及 `~/.antigravity/argv.json` 中的 `"remote-debugging-port"` 字段，如需彻底清除手动删除即可。
 
-- **ลบส่วนที่ติดตั้งและคืนค่าระบบ**: หยุด Process เบื้องหลัง ลบรายการเริ่มทำงานอัตโนมัติของระบบ (macOS `LaunchAgent`, Linux `systemd --user`, Windows Scheduled Tasks/Startup Scripts) และพารามิเตอร์ CDP ที่ Plugin เป็นผู้จัดการ พร้อมคืนหน้าต่างปัจจุบันให้ใช้ UI ภาษาอังกฤษและ Style ดั้งเดิม
-- **ข้อมูลที่เก็บไว้เป็นค่าเริ่มต้น**: ยังคงเก็บการตั้งค่าส่วนบุคคลใน `~/.gemini/antigravity/codex-theme/user/`, โฟลเดอร์สำรอง `backups/` และ `core.prev/` รวมถึงฟิลด์ `"remote-debugging-port"` ใน `~/.antigravity/argv.json` หากต้องการลบข้อมูลทั้งหมด ให้ลบรายการเหล่านี้ด้วยตนเอง
+</details>
 
-## เครดิตและสัญญาอนุญาต
+## 致谢与协议
 
-ขอขอบคุณผู้มีส่วนร่วมจากชุมชนที่ช่วยพัฒนาโครงการผ่าน Pull Request:
+感谢以下社区贡献者通过 Pull Request 与问题定位为本项目做出的贡献：
 
-- [@isdou](https://github.com/isdou) ([PR #1](https://github.com/nkjDSLcvanv/antigravity-codex-theme/pull/1)): เพิ่มระบบคาดการณ์ข้อความถัดไปในช่องพิมพ์ (Ghost Text + เติมข้อความด้วย `Tab` / `→`)
-- [@xiaoxiami-zyx](https://github.com/xiaoxiami-zyx) ([PR #3](https://github.com/nkjDSLcvanv/antigravity-codex-theme/pull/3)): เพิ่มการดึง Metadata สถิติ SSH Remote แบบอ่านอย่างเดียว และประมวลผลในหน่วยความจำ
-- [@chunbin1](https://github.com/chunbin1) ([PR #6](https://github.com/nkjDSLcvanv/antigravity-codex-theme/pull/6)): เพิ่มกลไก Retry แบบ Backoff สำหรับ Cold Start เพื่อแก้ปัญหาการ Attach เข้าหน้าต่างหลักไม่สำเร็จจนทำให้ Heartbeat Timeout
+- [@isdou](https://github.com/isdou)（[PR #1](https://github.com/nkjDSLcvanv/antigravity-codex-theme/pull/1)）：贡献输入框下一句预测初版实现（Ghost Text 与 `Tab` / `→` 补全）。
+- [@xiaoxiami-zyx](https://github.com/xiaoxiami-zyx)（[PR #3](https://github.com/nkjDSLcvanv/antigravity-codex-theme/pull/3)、[PR #31](https://github.com/nkjDSLcvanv/antigravity-codex-theme/pull/31)）：贡献 SSH Remote 远端只读统计与纯内存解析初版，以及 SSH Remote 主机用量分析支持。
+- [@chunbin1](https://github.com/chunbin1)（[PR #6](https://github.com/nkjDSLcvanv/antigravity-codex-theme/pull/6)、[PR #37](https://github.com/nkjDSLcvanv/antigravity-codex-theme/pull/37)）：贡献冷启动非宿主目标退避过期机制以修复主窗口附着超时，并排除代码与 diff 容器避免代码内容被汉化误翻。
+- [@tz8899](https://github.com/tz8899)（[PR #11](https://github.com/nkjDSLcvanv/antigravity-codex-theme/pull/11)）：贡献 Electron 原生右键菜单汉化与 Antigravity `2.35.x` 词条扩充。
+- [@Fly-Pluche](https://github.com/Fly-Pluche)（[PR #20](https://github.com/nkjDSLcvanv/antigravity-codex-theme/pull/20)、[PR #24](https://github.com/nkjDSLcvanv/antigravity-codex-theme/pull/24)、[PR #34](https://github.com/nkjDSLcvanv/antigravity-codex-theme/pull/34)、[PR #42](https://github.com/nkjDSLcvanv/antigravity-codex-theme/pull/42)）：贡献侧栏活动视图（Activity View，含分区内拖拽排序、内联重命名与未挂载原生侧栏行右键菜单转发），以及「用量与分析」初版方案与分叉去重、子智能体归并基础。
+- [@buaazp](https://github.com/buaazp)（[PR #25](https://github.com/nkjDSLcvanv/antigravity-codex-theme/pull/25)）：定位工具调用短尾导致的流式 TPS 尖峰问题并贡献过滤思路。
+- [@zjp007](https://github.com/zjp007)（[PR #30](https://github.com/nkjDSLcvanv/antigravity-codex-theme/pull/30)）：修复 Antigravity `2.37.0+` 侧栏底部横向行容器导致额度卡与设置按钮并排挤压的问题。
+- [@Superboy234](https://github.com/Superboy234)（[PR #38](https://github.com/nkjDSLcvanv/antigravity-codex-theme/pull/38)）：修复 Windows 下「输入框下一句预测」回收 `agy` 工作进程时导致的 MCP 子进程树泄漏问题。
+- [@ZhongYuanLi-ai](https://github.com/ZhongYuanLi-ai)（[Issue #40](https://github.com/nkjDSLcvanv/antigravity-codex-theme/issues/40)）：定位切换会话后「输入框下一句预测」缓存与在途结果丢失问题，并提供跨会话保留与虚拟滚动兜底思路。
 
-ในช่วงศึกษาการ Inject ผ่าน CDP Runtime ของ Antigravity, การแทนที่ข้อความใน DOM โดยใช้ `WeakMap`, การอ่าน SQLite แบบ Incremental และกลไกส่งต่อการเริ่มแอปด้วย `--remote-debugging-port=0` สำหรับรุ่น `2.33.0` โครงการนี้ได้รับแรงบันดาลใจและอ้างอิงแนวทางจาก [Anarcadia/chuanban-antigravity-theme-patch](https://github.com/Anarcadia/chuanban-antigravity-theme-patch) (MIT) จึงขอขอบคุณไว้ ณ ที่นี้ด้วย
-
-โครงการนี้ได้เขียนสถาปัตยกรรมหลักขึ้นใหม่และต่อยอดความสามารถเพิ่มเติม ได้แก่ 34 โมดูลอิสระ พร้อม Unit Test 82 รายการและ CI, ธีม Codex สว่าง/มืดที่ไม่พึ่งพาฟอนต์ภายนอก, แผงตั้งค่า **Codex Theme** แบบฝังในแอปพร้อมระบบตรวจสอบอัปเดต, State Machine สถานะเซสชัน 4 รูปแบบ พร้อมแผงสถิติระดับ 1/2 และการ์ดรายละเอียดแบบ Hover ในแต่ละรอบ, SSH Remote แบบอ่านอย่างเดียวและระบบคาดการณ์ข้อความที่เลือกเปิดใช้ได้ รวมถึงการติดตั้งเฉพาะโมดูลด้วย `--only` และการแยกการตั้งค่าส่วนบุคคลใน `user/` เพื่อรองรับ Hot Reload
-
-เผยแพร่ภายใต้ [MIT License](LICENSE) สามารถ Fork และนำไปปรับแต่งต่อได้ตามต้องการ
+早期调研 Antigravity 的 CDP 注入、`WeakMap` 原地文本替换、SQLite 增量读取及 `2.33.0` 启动接力方案时参考了 [Anarcadia/chuanban-antigravity-theme-patch](https://github.com/Anarcadia/chuanban-antigravity-theme-patch)（MIT），在此一并致谢。基于 [MIT License](LICENSE) 开源，欢迎 Fork 与定制。
 
 ## English Overview
 
-`antigravity-codex-theme` brings Codex light and dark themes, Chinese and Thai UI localization, an embedded native Settings panel, and live session telemetry to Google Antigravity (`2.30.x` – `2.35.1+`) without modifying the application bundle. Built as 34 independent modules under `core/` with 82 `node:test` test cases (requires Node.js `>= 22.13.0`).
+`antigravity-codex-theme` brings Codex light & dark themes, custom local fonts (local font discovery for global or split UI / Chat / Code scopes), Chinese UI / Swarm Board / Electron native context menu localization (`2,400+` entries), and `5h`/`7d` model quota display (independent sidebar and panel toggles, 6×6 styles, paused `5h` display, and single-click jump to analytics) to Google Antigravity (`2.30.x` – `2.39.0+`) without modifying the application bundle.
 
-- **Codex Light & Dark Themes**: Pure white (`codex-pure-white`) and charcoal dark (`codex-dark`) palettes with zero external font dependencies and automatic light/dark switching.
-- **Embedded Settings Panel & Self-Updater**: Mounts directly under **Settings → Codex Theme** to toggle modules, select prompt-suggestion models & thinking effort tiers via a 2-level `agy models` cascading menu, edit `sshHosts`, trigger manual hot-reloads, and check/apply in-panel updates (`node install.mjs update`) with integrity verification and automatic `core.prev/` rollback backups while preserving `user/`.
-- **Live Session Status & Telemetry**: Bottom 4-state indicator (ready, running, waiting/retrying, error), expandable L1/L2 usage panels, adaptive layouts (`compact` centered inline with narrow-pane auto-wrap; `detailed` as a dedicated centered bottom row aligned with the hover card), and per-turn hover breakdown cards across main chats, Side Question panes, and opt-in read-only SSH Remote sessions (zero local `.db` copy).
-- **Chinese Localization & Opt-In Prompt Suggestions**: `1,900+` `WeakMap` in-place UI translations (including dynamic quota-exhausted & AI Credits banners while preserving model names), plus opt-in Ghost Text + `Tab` prompt suggestions (`--only suggest`, off by default).
+It also includes an embedded **Settings → Codex Theme** panel with live self-updates, multi-pane live session telemetry (adaptive wrapping, split-screen tracking, per-turn model breakdown, and optional read-only SSH Remote), and **Usage & Analytics** (usage for the local machine or a configured SSH host, trend & `tok/s` speed charts, 7×24 / 26w heatmaps, breakdown charts, and paginated per-request logs), plus optional **Sidebar Activity View** (`Opt+Cmd+U` / `Ctrl+Alt+U`, with intra-section drag reordering and inline rename) and **Prompt Suggestions**. Built as 42 modules with 264 `node:test` unit tests (Node.js `>= 22.13.0`, macOS / Windows / Linux, MIT License).
 
-Thanks to community contributors [@isdou](https://github.com/isdou) ([PR #1](https://github.com/nkjDSLcvanv/antigravity-codex-theme/pull/1)), [@xiaoxiami-zyx](https://github.com/xiaoxiami-zyx) ([PR #3](https://github.com/nkjDSLcvanv/antigravity-codex-theme/pull/3)), and [@chunbin1](https://github.com/chunbin1) ([PR #6](https://github.com/nkjDSLcvanv/antigravity-codex-theme/pull/6)). Early CDP injection and `2.33.0` launch relay research drew inspiration from [Anarcadia/chuanban-antigravity-theme-patch](https://github.com/Anarcadia/chuanban-antigravity-theme-patch) (MIT). Licensed under the [MIT License](LICENSE).
+## Star History
 
-
-## Workspace Connection Verification
-
-> **Verified:** 2026-12-03 18:35 (Asia/Bangkok) · **Result:** PASS
-
-The development workspace was verified through the live Connext MCP bridge and DWB broker.
-
-| Check | Result |
-| --- | --- |
-| Workspace | `D:\\_work-space\\antigravity-codex-theme` |
-| MCP bridge | Ready |
-| DWB broker | Online · v0.2.1 |
-| Session | Attached |
-| Persistence | Healthy |
-| Bridge latency | 2 ms |
-| Pending queue | 0 |
-| Git branch | `feat/phase-1-6-workspace-tools` |
-| Verified commit | `4fbc6d1` |
-| GitHub remote | `TheerasakPing/antigravity-codex-theme` |
-
-### Desktop evidence
-
-![Connext Studio desktop window captured during the connection verification](assets/connext-studio-connection-proof.png)
-
-*The image is a direct capture of the Connext Studio desktop window. Connection health values above are taken from the live bridge and broker status checks, not inferred from the screenshot.*
-
-> **Repository note:** The local working tree contains outstanding changes and unresolved merge-conflict entries. This verification does not imply that those changes have been merged, committed, or pushed.
+<a href="https://www.star-history.com/?type=date&repos=nkjdslcvanv%2Fantigravity-codex-theme">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=nkjdslcvanv%2Fantigravity-codex-theme&type=date&theme=dark&legend=top-left" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=nkjdslcvanv%2Fantigravity-codex-theme&type=date&legend=top-left" />
+    <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=nkjdslcvanv%2Fantigravity-codex-theme&type=date&legend=top-left" />
+  </picture>
+</a>

@@ -1,75 +1,8 @@
 import fs from 'node:fs';
-
 /**
  * core/daemon/telemetry-renderer.mjs — Codex Inline Pill, Bento Tooltip & Per-Turn Formatters
  */
 
-const THAI_TELEMETRY_REPLACEMENTS = [
-  ["本轮最新调用", "สถิติการเรียกใช้ล่าสุด"],
-  ["生成速度", "ความเร็วสร้าง"],
-  ["端到端", "เฉลี่ยรวม"],
-  ["上下文窗口", "บริบท"],
-  ["累计缓存命中", "อัตราแคชสะสม"],
-  ["本步输出", "ผลลัพธ์ขั้นตอนนี้"],
-  ["响应耗时", "เวลาในการตอบ"],
-  ["当前上下文", "บริบทปัจจุบัน"],
-  ["当前会话累计", "สถิติสะสมเซสชันนี้"],
-  ["累计输入量", "ปริมาณข้อมูลเข้ารวม"],
-  ["累计输出量", "ปริมาณผลลัพธ์รวม"],
-  ["展开明细", "ดูรายละเอียด"],
-  ["执行报错", "เกิดข้อผิดพลาด"],
-  ["重试连接中…", "กำลังเชื่อมต่อใหม่…"],
-  ["压缩中…", "กำลังบีบอัดบริบท…"],
-  ["新步执行中…", "กำลังประมวลผลขั้นตอนใหม่…"],
-  ["已压缩", "บีบอัดแล้ว"],
-  ["新步落盘后刷新", "อัปเดตเมื่อบันทึกขั้นตอนใหม่"],
-  ["下次调用后刷新", "อัปเดตเมื่อเรียกใช้ครั้งถัดไป"],
-  ["余 ", "เหลือ "],
-  ["写缓存 ", "เขียนแคช "],
-  ["已完成压缩", "บีบอัดเสร็จแล้ว"],
-  ["摘要 ", "สรุปย่อ "],
-  ["压缩前 ", "ก่อนบีบอัด "],
-  ["下轮落盘更新精确占比", "อัปเดตสัดส่วนจริงในรอบถัดไป"],
-  ["新增 ", "ใหม่ "],
-  ["缓存读取 ", "อ่านจากแคช "],
-  ["缓存 ", "แคช "],
-  ["本步 ", "รอบนี้ "],
-  ["本轮合计（", "รวมรอบนี้ ("],
-  ["步 · 耗时 ", " ขั้นตอน · ใช้เวลา "],
-  ["输出", "ผลลัพธ์"],
-  ["流式", "สตรีม"],
-  ["总计 ", "รวม "],
-  ["思考链 ", "โทเคนการคิด "],
-  ["思考 ", "การคิด "],
-  ["响应 ", "คำตอบ "],
-  ["正文/工具 ", "ข้อความ/เครื่องมือ "],
-  ["正文", "ข้อความ"],
-  ["轮提问 / ", "รอบถาม / "],
-  ["次有效调用", "ครั้งที่เรียกใช้สำเร็จ"],
-  ["总 ", "รวม "],
-  ["命中率", "อัตราแคชฮิต"],
-  ["轮 · ", "รอบ · "],
-  ["次 · 耗时 ", "ครั้ง · ใช้เวลา "],
-  ["会话状态：异常 ·", "สถานะเซสชัน: ผิดปกติ ·"],
-  ["会话状态：等待或重试（第 ", "สถานะเซสชัน: กำลังรอหรือเชื่อมต่อใหม่ (ครั้งที่ "],
-  ["会话状态：执行中 · 上下文压缩中…", "สถานะเซสชัน: กำลังบีบอัดบริบท…"],
-  ["会话状态：执行中 · 新一步执行中", "สถานะเซสชัน: กำลังประมวลผลขั้นตอนใหม่"],
-  ["会话状态：就绪 · 悬停或点击查看统计", "สถานะเซสชัน: พร้อมแล้ว · วางเมาส์หรือคลิกเพื่อดูสถิติ"],
-  ["Gen #", "ครั้งที่ #"],
-  ["Ctx ", "บริบท "],
-  ["Cache ", "แคช "],
-  ["Out ", "ผลลัพธ์ "],
-  ["TTFT ", "เวลาเริ่มตอบ (TTFT) "],
-  ["）", ")"]
-];
-export function localizeTelemetryHtml(html, locale = "zh-CN") {
-  let output = String(html == null ? "" : html);
-  if (locale !== "th-TH") return output;
-  for (const [from, to] of THAI_TELEMETRY_REPLACEMENTS) {
-    output = output.split(from).join(to);
-  }
-  return output;
-}
 const TURN_TELEMETRY_LABEL_KEYS = [
   'Telemetry input', 'Telemetry output', 'Telemetry cache', 'Current context',
   'Turn output', 'Thinking tokens', 'Text and tools', 'New tokens', 'Write cache',
@@ -479,7 +412,8 @@ export function formatTurnModelName(gens) {
   if (/^Orchestrator\b/i.test(first)) {
     last = last.replace(/\s*\(Orchestrator\)\s*$/i, '').trim();
   }
-  return last && last !== first ? `${first} → ${last}` : first;
+  const extra = models.length > 2 ? ` (+${models.length - 2})` : '';
+  return last && last !== first ? `${first} → ${last}${extra}` : `${first}${extra}`;
 }
 
 export function buildTurnSummaries(valid, userStepIdxs, manualLim, fallbackLim, locale = 'th-TH') {
@@ -513,8 +447,8 @@ export function buildTurnSummaries(valid, userStepIdxs, manualLim, fallbackLim, 
   }
 
   const keys = Array.from(bucketMap.keys()).sort((a, b) => a - b);
-  const MIN_STREAM_DUR_SEC = 0.12;
-  const MAX_SANITY_STREAM_TPS = 3000;
+  const MIN_STREAM_DUR_SEC = 0.5;
+  const MAX_SANITY_STREAM_TPS = 1000;
   const turns = [];
   const telemetryLabels = loadTurnTelemetryLabels(locale);
 
@@ -535,7 +469,10 @@ export function buildTurnSummaries(valid, userStepIdxs, manualLim, fallbackLim, 
     let respTokSum = 0;
     let streamSum = 0;
     let totDurSum = 0;
+    let validStreamOutSum = 0;
+    let validStreamDurSum = 0;
     let nativeMaxCtx = 0;
+    const modelBuckets = new Map();
 
     for (let j = 0; j < gens.length; j++) {
       const g = gens[j];
@@ -547,14 +484,82 @@ export function buildTurnSummaries(valid, userStepIdxs, manualLim, fallbackLim, 
       respTokSum += g.respTok;
       streamSum += g.stream;
       totDurSum += g.totDur;
+      const isValidStream = g.stream >= MIN_STREAM_DUR_SEC && g.outTok > 0 && g.outTok / g.stream <= MAX_SANITY_STREAM_TPS;
+      if (isValidStream) {
+        validStreamOutSum += g.outTok;
+        validStreamDurSum += g.stream;
+      }
       if (g.maxCtx > 0) nativeMaxCtx = g.maxCtx;
+
+      const mKey = String(g.modelName || '').trim() || 'Unknown';
+      let mb = modelBuckets.get(mKey);
+      if (!mb) {
+        mb = {
+          model: mKey,
+          steps: 0,
+          inTok: 0,
+          cacheWrite: 0,
+          cacheRead: 0,
+          outTok: 0,
+          thinkTok: 0,
+          respTok: 0,
+          stream: 0,
+          totDur: 0,
+          validStreamOut: 0,
+          validStreamDur: 0
+        };
+        modelBuckets.set(mKey, mb);
+      }
+      mb.steps += 1;
+      mb.inTok += g.inTok;
+      mb.cacheWrite += g.cacheWrite;
+      mb.cacheRead += g.cacheRead;
+      mb.outTok += g.outTok;
+      mb.thinkTok += g.thinkTok;
+      mb.respTok += g.respTok;
+      mb.stream += g.stream;
+      mb.totDur += g.totDur;
+      if (isValidStream) {
+        mb.validStreamOut += g.outTok;
+        mb.validStreamDur += g.stream;
+      }
+    }
+
+    let byModel = null;
+    if (modelBuckets.size >= 2) {
+      byModel = [];
+      for (const mb of modelBuckets.values()) {
+        const mPromptTok = mb.inTok + mb.cacheWrite + mb.cacheRead;
+        const mStreamTps = mb.validStreamDur >= MIN_STREAM_DUR_SEC ? mb.validStreamOut / mb.validStreamDur : 0;
+        const mE2eTps = mb.totDur > 0 ? mb.outTok / mb.totDur : 0;
+        const mTps = Math.round(mStreamTps > 0 && mStreamTps <= MAX_SANITY_STREAM_TPS ? mStreamTps : mE2eTps);
+        const mCacheRate = mPromptTok > 0 ? ((mb.cacheRead / mPromptTok) * 100).toFixed(1) + '%' : '0.0%';
+        byModel.push({
+          model: mb.model,
+          steps: mb.steps,
+          inTok: mb.inTok,
+          cacheWrite: mb.cacheWrite,
+          cacheRead: mb.cacheRead,
+          promptTok: mPromptTok,
+          promptStr: fmtTok(mPromptTok),
+          outTok: mb.outTok,
+          outStr: fmtTok(mb.outTok),
+          thinkTok: mb.thinkTok,
+          respTok: mb.respTok,
+          cacheRate: mCacheRate,
+          streamDur: Number(mb.stream.toFixed(1)),
+          totDur: Number(mb.totDur.toFixed(1)),
+          tps: mTps,
+          e2eTps: Number(mE2eTps.toFixed(1))
+        });
+      }
     }
 
     const firstG = gens[0];
     const lastG = gens[gens.length - 1];
     const lastCtx = lastG.ctx;
     const contextLimit = manualLim > 0 ? manualLim : nativeMaxCtx > 0 ? nativeMaxCtx : fallbackLim;
-    const streamTps = streamSum >= MIN_STREAM_DUR_SEC ? outTokSum / streamSum : 0;
+    const streamTps = validStreamDurSum >= MIN_STREAM_DUR_SEC ? validStreamOutSum / validStreamDurSum : 0;
     const e2eTps = totDurSum > 0 ? outTokSum / totDurSum : 0;
     const tps = Math.round(streamTps > 0 && streamTps <= MAX_SANITY_STREAM_TPS ? streamTps : e2eTps);
     const totalPromptTurn = inTokSum + cacheWriteSum + cacheReadSum;
@@ -565,26 +570,23 @@ export function buildTurnSummaries(valid, userStepIdxs, manualLim, fallbackLim, 
     const limitStr = formatContextLimitLabel(contextLimit);
     const ctxPct = Math.round((lastCtx / contextLimit) * 100);
 
-    const inputLabel = telemetryLabels['Telemetry input'];
-    const outputLabel = telemetryLabels['Telemetry output'];
-    const cacheLabel = telemetryLabels['Telemetry cache'];
     const badgeParts = [];
     if (model) badgeParts.push(model);
-    badgeParts.push(String(tps) + ' tok/s');
-    badgeParts.push(inputLabel + ' ' + fmtTok(inTokSum + cacheReadSum));
-    badgeParts.push(outputLabel + ' ' + outStr);
-    badgeParts.push(cacheLabel + ' ' + cacheRate);
-    const badgeText = badgeParts.join(' \u00b7 ');
+    badgeParts.push(`${tps} t/s`);
+    badgeParts.push(`${telemetryLabels['Telemetry input']} ${fmtTok(inTokSum + cacheReadSum)}`);
+    badgeParts.push(`${telemetryLabels['Telemetry output']} ${outStr}`);
+    badgeParts.push(`${telemetryLabels['Telemetry cache']} ${cacheRate}`);
+    const badgeText = badgeParts.join(' · ');
 
     const badgeHtml = [
-      model ? '<span class="ag-turn-model">' + escapeHtml(model) + '</span><span class="ag-sep" aria-hidden="true">\u00b7</span>' : '',
-      '<span>' + escapeHtml(inputLabel) + ' ' + fmtTok(inTokSum + cacheReadSum) + '</span><span class="ag-sep" aria-hidden="true">\u00b7</span>',
-      '<span>' + escapeHtml(outputLabel) + ' ' + outStr + '</span><span class="ag-sep" aria-hidden="true">\u00b7</span>',
-      '<span>' + escapeHtml(cacheLabel) + ' ' + cacheRate + '</span><span class="ag-sep" aria-hidden="true">\u00b7</span>',
-      '<span>' + tps + ' tok/s</span>'
+      model ? `<span class="ag-turn-model">${escapeHtml(model)}</span><span class="ag-sep">?</span>` : '',
+      `<span>${tps} t/s</span><span class="ag-sep">?</span>`,
+      `<span>${escapeHtml(telemetryLabels['Telemetry input'])} ${fmtTok(inTokSum + cacheReadSum)}</span><span class="ag-sep">?</span>`,
+      `<span>${escapeHtml(telemetryLabels['Telemetry output'])} ${outStr}</span><span class="ag-sep">?</span>`,
+      `<span>${escapeHtml(telemetryLabels['Telemetry cache'])} ${cacheRate}</span>`
     ].join('');
 
-    const badgeTitle = telemetryLabels['Current context'] + ' ' + ctxStr + '/' + limitStr + ' (' + ctxPct + '%) \u00b7 ' + gens.length + ' ' + telemetryLabels['Step count'] + ' \u00b7 ' + telemetryLabels['Elapsed time'] + ' ' + totDurSum.toFixed(1) + 's';
+    const badgeTitle = `${telemetryLabels['Current context']} ${ctxStr}/${limitStr} (${ctxPct}%) ? ${gens.length} ${telemetryLabels['Step count']} ? ${telemetryLabels['Elapsed time']} ${totDurSum.toFixed(1)}s`;
 
     turns.push({
       turnIndex: k >= 0 ? k + 1 : 0,
@@ -616,9 +618,78 @@ export function buildTurnSummaries(valid, userStepIdxs, manualLim, fallbackLim, 
       badgeText,
       badgeHtml,
       badgeTitle,
-      telemetryLabels
+      telemetryLabels,
+      ...(byModel ? { byModel } : {})
     });
   }
 
   return turns;
+}
+
+
+const THAI_TELEMETRY_REPLACEMENTS = [
+  ["本轮最新调用", "สถิติการเรียกใช้ล่าสุด"],
+  ["生成速度", "ความเร็วสร้าง"],
+  ["端到端", "เฉลี่ยรวม"],
+  ["上下文窗口", "บริบท"],
+  ["累计缓存命中", "อัตราแคชสะสม"],
+  ["本步输出", "ผลลัพธ์ขั้นตอนนี้"],
+  ["响应耗时", "เวลาในการตอบ"],
+  ["当前上下文", "บริบทปัจจุบัน"],
+  ["当前会话累计", "สถิติสะสมเซสชันนี้"],
+  ["累计输入量", "ปริมาณข้อมูลเข้ารวม"],
+  ["累计输出量", "ปริมาณผลลัพธ์รวม"],
+  ["展开明细", "ดูรายละเอียด"],
+  ["执行报错", "เกิดข้อผิดพลาด"],
+  ["重试连接中…", "กำลังเชื่อมต่อใหม่…"],
+  ["压缩中…", "กำลังบีบอัดบริบท…"],
+  ["新步执行中…", "กำลังประมวลผลขั้นตอนใหม่…"],
+  ["已压缩", "บีบอัดแล้ว"],
+  ["新步落盘后刷新", "อัปเดตเมื่อบันทึกขั้นตอนใหม่"],
+  ["下次调用后刷新", "อัปเดตเมื่อเรียกใช้ครั้งถัดไป"],
+  ["余 ", "เหลือ "],
+  ["写缓存 ", "เขียนแคช "],
+  ["已完成压缩", "บีบอัดเสร็จแล้ว"],
+  ["摘要 ", "สรุปย่อ "],
+  ["压缩前 ", "ก่อนบีบอัด "],
+  ["下轮落盘更新精确占比", "อัปเดตสัดส่วนจริงในรอบถัดไป"],
+  ["新增 ", "ใหม่ "],
+  ["缓存读取 ", "อ่านจากแคช "],
+  ["缓存 ", "แคช "],
+  ["本步 ", "รอบนี้ "],
+  ["本轮合计（", "รวมรอบนี้ ("],
+  ["步 · 耗时 ", " ขั้นตอน · ใช้เวลา "],
+  ["输出", "ผลลัพธ์"],
+  ["流式", "สตรีม"],
+  ["总计 ", "รวม "],
+  ["思考链 ", "โทเคนการคิด "],
+  ["思考 ", "การคิด "],
+  ["响应 ", "คำตอบ "],
+  ["正文/工具 ", "ข้อความ/เครื่องมือ "],
+  ["正文", "ข้อความ"],
+  ["轮提问 / ", "รอบถาม / "],
+  ["次有效调用", "ครั้งที่เรียกใช้สำเร็จ"],
+  ["总 ", "รวม "],
+  ["命中率", "อัตราแคชฮิต"],
+  ["轮 · ", "รอบ · "],
+  ["次 · 耗时 ", "ครั้ง · ใช้เวลา "],
+  ["会话状态：异常 ·", "สถานะเซสชัน: ผิดปกติ ·"],
+  ["会话状态：等待或重试（第 ", "สถานะเซสชัน: กำลังรอหรือเชื่อมต่อใหม่ (ครั้งที่ "],
+  ["会话状态：执行中 · 上下文压缩中…", "สถานะเซสชัน: กำลังบีบอัดบริบท…"],
+  ["会话状态：执行中 · 新一步执行中", "สถานะเซสชัน: กำลังประมวลผลขั้นตอนใหม่"],
+  ["会话状态：就绪 · 悬停或点击查看统计", "สถานะเซสชัน: พร้อมแล้ว · วางเมาส์หรือคลิกเพื่อดูสถิติ"],
+  ["Gen #", "ครั้งที่ #"],
+  ["Ctx ", "บริบท "],
+  ["Cache ", "แคช "],
+  ["Out ", "ผลลัพธ์ "],
+  ["TTFT ", "เวลาเริ่มตอบ (TTFT) "],
+  ["）", ")"]
+];
+export function localizeTelemetryHtml(html, locale = "zh-CN") {
+  let output = String(html == null ? "" : html);
+  if (locale !== "th-TH") return output;
+  for (const [from, to] of THAI_TELEMETRY_REPLACEMENTS) {
+    output = output.split(from).join(to);
+  }
+  return output;
 }

@@ -1,17 +1,27 @@
 {
   "enabled": true,
-  "locale": "th-TH",
   "channel": "auto",
   "preset": "codex-pure-white",
   "telemetryLayout": "compact",
   "telemetryCacheMode": "session",
-  "commandPaletteShortcut": "Ctrl+Alt+P",
-  "commandShortcuts": {},
+  "quotaStyle": "segments",
+  "quotaOtherStyle": "lines",
+  "fonts": {
+    "mode": "global",
+    "global": "",
+    "ui": "",
+    "chat": "",
+    "code": ""
+  },
   "contextLimit": "auto",
   "modules": {
     "theme": true,
     "i18n": true,
     "metrics": true,
+    "quota": true,
+    "quotaSidebar": true,
+    "activityView": false,
+    "usageAnalytics": true,
     "sshRemote": false,
     "promptSuggestions": false,
     "deadlockHealer": true,
@@ -21,5 +31,8 @@
     "customJs": true
   },
   "sshHosts": [],
-  "themeVars": {}
+  "themeVars": {},
+  "locale": "th-TH",
+  "commandPaletteShortcut": "Ctrl+Alt+P",
+  "commandShortcuts": {}
 }

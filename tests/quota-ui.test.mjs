@@ -1,0 +1,822 @@
+/**
+ * tests/quota-ui.test.mjs — Sidebar Quota Parsing, Pool Matching, Formatting, Config & Mount Tests
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { sanitizeConfigPatch } from '../core/daemon/paths.mjs';
+import { SAMPLE_QUOTA_RESPONSE, loadQuotaHelpers, createQuotaUiHarness } from './helpers/quota-vm-harness.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT_DIR = path.resolve(__dirname, '..');
+
+test('parseQuotaSummary parses string/BigInt resetTime.seconds, retains disabled buckets with metadata, skips non-fraction buckets, and supports >2 pools', () => {
+  const h = loadQuotaHelpers();
+  const groups = h.parseQuotaSummary(SAMPLE_QUOTA_RESPONSE);
+  assert.equal(groups.length, 2);
+
+  assert.equal(groups[0].displayName, 'Gemini Models');
+  assert.equal(groups[0].shortLabel, 'Gemini');
+  assert.equal(groups[0].weekly.pct, 88);
+  assert.equal(groups[0].weekly.resetMs, 1796089143000);
+  assert.equal(groups[0].fiveHour.pct, 100);
+  assert.equal(groups[0].fiveHour.resetMs, 1795631635000);
+  assert.ok(groups[0].models.includes('Gemini 3.8 Flash'));
+
+  assert.equal(groups[1].displayName, 'Claude and GPT models');
+  assert.equal(groups[1].shortLabel, 'Claude·GPT');
+  assert.equal(groups[1].fiveHour.pct, 90);
+  assert.equal(groups[1].weekly.pct, 51);
+
+  // Edge cases: BigInt seconds, disabled bucket (e.g. 5h paused when weekly=0%), unknown remaining case, and 3rd pool
+  const extended = h.parseQuotaSummary({
+    response: {
+      groups: [
+        ...SAMPLE_QUOTA_RESPONSE.response.groups,
+        {
+          displayName: 'Experimental Models',
+          description: 'Models within this group: Exp Alpha 1.0',
+          buckets: [
+            {
+              bucketId: 'custom-5h-disabled',
+              window: '5h',
+              remaining: { case: 'remainingFraction', value: 0.243 },
+              resetTime: { seconds: 1795639999n, nanos: 500000000 },
+              disabled: true,
+              description: 'You have hit your weekly limit, the 5-hour limit does not currently apply.'
+            },
+            {
+              bucketId: 'custom-weekly-unknown',
+              window: 'weekly',
+              remaining: { case: 'unknownQuota', value: 99 },
+              disabled: false
+            }
+          ]
+        }
+      ]
+    }
+  });
+  assert.equal(extended.length, 3, 'Should support more than 2 pools dynamically');
+  assert.equal(extended[2].shortLabel, 'Experimental');
+  assert.equal(extended[2].fiveHour.pct, 24);
+  assert.equal(extended[2].fiveHour.resetMs, 1795639999500);
+  assert.equal(extended[2].fiveHour.disabled, true, 'Disabled buckets must be retained with disabled=true');
+  assert.match(extended[2].fiveHour.disabledReason, /weekly limit/i);
+  assert.equal(extended[2].weekly, null, 'Non-remainingFraction buckets must still be omitted');
+});
+
+test('matchActiveQuotaGroupIndex matches Claude Opus, Gemini 3.8 Flash, effort-suffixed labels, and unknown fallbacks', () => {
+  const h = loadQuotaHelpers();
+  const groups = h.parseQuotaSummary(SAMPLE_QUOTA_RESPONSE);
+
+  assert.equal(h.matchActiveQuotaGroupIndex(groups, 'Claude Opus'), 1);
+  assert.equal(h.matchActiveQuotaGroupIndex(groups, 'Claude Opus 5.5 (High)'), 1);
+  assert.equal(h.matchActiveQuotaGroupIndex(groups, 'GPT-OSS 120B (Medium)'), 1);
+  assert.equal(h.matchActiveQuotaGroupIndex(groups, 'Gemini 3.8 Flash'), 0);
+  assert.equal(h.matchActiveQuotaGroupIndex(groups, 'Gemini 4 Neon Extra High'), 0);
+  assert.equal(h.matchActiveQuotaGroupIndex(groups, 'Orchestrator (Neon)'), 0);
+
+  // Fallbacks for unknown models
+  assert.equal(h.matchActiveQuotaGroupIndex(groups, 'Gemini 9 Ultra'), 0);
+  assert.equal(h.matchActiveQuotaGroupIndex(groups, 'Orchestrator Future'), 0);
+  assert.equal(h.matchActiveQuotaGroupIndex(groups, 'Orchestrator Claude Haiku 5.5 Medium'), 1);
+  assert.equal(h.matchActiveQuotaGroupIndex(groups, 'Orchestrator Gemini 4 Carbon Medium'), 0);
+  assert.equal(h.matchActiveQuotaGroupIndex(groups, 'Unknown ThirdParty X'), 1);
+});
+
+test('formatQuotaCountdown and formatQuotaResetDetail format 4:43, 0:09, 4d, and em-dash accurately', () => {
+  const h = loadQuotaHelpers();
+  const baseNow = new Date(2026, 10, 26, 8, 0, 0).getTime(); // Thu Nov 26 2026 08:00 local
+
+  assert.equal(h.formatQuotaCountdown(baseNow + (4 * 60 + 43) * 60000, 0.9, baseNow), '4:43');
+  assert.equal(h.formatQuotaCountdown(baseNow + 9 * 60000, 0.06, baseNow), '0:09');
+  assert.equal(h.formatQuotaCountdown(baseNow + 4 * 24 * 3600000 + 3600000, 0.51, baseNow), '4d');
+  assert.equal(h.formatQuotaCountdown(baseNow + 5 * 3600000, 1, baseNow), '—');
+  assert.equal(h.formatQuotaCountdown(null, 0.5, baseNow), '—');
+
+  assert.equal(h.formatQuotaResetDetail(baseNow + (4 * 60 + 43) * 60000, 0.9, true, baseNow), '4 小时 43 分后');
+  assert.equal(h.formatQuotaResetDetail(baseNow + (4 * 60 + 43) * 60000, 0.9, false, baseNow), 'in 4h 43m');
+  assert.equal(h.formatQuotaResetDetail(baseNow + 5 * 3600000, 1, true, baseNow), '—');
+
+  // Next Monday 08:00 (4 days after Thursday 08:00)
+  const monReset = baseNow + 4 * 24 * 3600000;
+  assert.equal(h.formatQuotaResetDetail(monReset, 0.51, true, baseNow), '周一 08:00');
+  assert.equal(h.formatQuotaResetDetail(monReset, 0.51, false, baseNow), 'Mon 08:00');
+});
+
+test('classifyQuotaLevel, computeQuotaSegments, computeQuotaDotLevels, and normalizeQuotaStyle work accurately', () => {
+  const h = loadQuotaHelpers();
+
+  assert.equal(h.classifyQuotaLevel(31), 'ok');
+  assert.equal(h.classifyQuotaLevel(30), 'low');
+  assert.equal(h.classifyQuotaLevel(11), 'low');
+  assert.equal(h.classifyQuotaLevel(10), 'crit');
+  assert.equal(h.classifyQuotaLevel(0), 'crit');
+
+  assert.deepEqual(Array.from(h.computeQuotaSegments(51)), [100, 100, 55, 0, 0]);
+  assert.deepEqual(Array.from(h.computeQuotaSegments(100)), [100, 100, 100, 100, 100]);
+  assert.deepEqual(Array.from(h.computeQuotaSegments(0)), [0, 0, 0, 0, 0]);
+  assert.deepEqual(Array.from(h.computeQuotaSegments(10)), [50, 0, 0, 0, 0]);
+
+  assert.deepEqual(Array.from(h.computeQuotaDotLevels(55, 10)), [
+    'full', 'full', 'full', 'full', 'full', 'part', 'empty', 'empty', 'empty', 'empty'
+  ]);
+  assert.equal(h.normalizeQuotaStyle('rings'), 'rings');
+  assert.equal(h.normalizeQuotaStyle('gauge'), 'gauge');
+  assert.equal(h.normalizeQuotaStyle('dots'), 'dots');
+  assert.equal(h.normalizeQuotaStyle('compact'), 'compact');
+  assert.equal(h.normalizeQuotaStyle('invalid'), 'segments');
+  assert.equal(h.normalizeQuotaOtherStyle('hidden'), 'hidden');
+  assert.equal(h.normalizeQuotaOtherStyle('rows'), 'rows');
+  assert.equal(h.normalizeQuotaOtherStyle('bogus'), 'lines');
+  assert.equal(h.formatQuotaModelShort('Claude Opus 5.5 (High)'), 'Opus 5.5');
+  assert.equal(h.formatQuotaModelShort('Gemini 3.8 Flash (Low)'), '3.8 Flash');
+  assert.equal(
+    h.formatQuotaModelShort('Select model, current: Gemini 4 Neon Extra High. Applies to /btw and messages sent after this turn'),
+    '4 Neon',
+    'Must strip Antigravity 2.35.2 /btw hint and thinking effort suffix'
+  );
+  assert.equal(
+    h.formatQuotaModelShort('Gemini 4 Neon Extra High, Model cannot be changed while the agent is running'),
+    '4 Neon'
+  );
+  assert.equal(h.formatQuotaModelShort('Orchestrator Claude Opus 5.5 Medium'), 'Orch·Opus 5.5');
+  assert.equal(h.formatQuotaModelShort('Orchestrator Gemini 4 Carbon Medium'), 'Orch·4 Carbon');
+  assert.equal(h.formatQuotaModelShort('Orchestrator Gemini 4 Neon Extra High'), 'Orch·4 Neon');
+  assert.equal(h.formatQuotaModelShort('Orchestrator (Neon)'), 'Orch·Neon');
+  assert.equal(h.formatQuotaModelShort('Orchestrator'), 'Orchestrator');
+  const baseNow = new Date(2026, 10, 26, 8, 0, 0).getTime(); // Thu Nov 26 2026 08:00 local
+  assert.equal(h.formatQuotaCountdownLabel({ resetMs: baseNow + 283 * 60000, remainingFraction: 0.9 }, true, baseNow), '4:43 后重置');
+  assert.equal(h.formatQuotaCountdownLabel({ resetMs: baseNow + 4 * 86400000, remainingFraction: 0.5 }, true, baseNow), '周一 08:00 重置');
+  assert.equal(h.formatQuotaCountdownLabel({ resetMs: baseNow + 4 * 86400000, remainingFraction: 0.5 }, true, baseNow, true), '周一 08:00');
+  assert.equal(h.formatQuotaCountdownLabel({ resetMs: baseNow + 3600000, remainingFraction: 1 }, true, baseNow), '满额');
+  assert.equal(h.formatQuotaCountdownLabel({ resetMs: baseNow + 283 * 60000, remainingFraction: 0.9 }, false, baseNow), 'resets 4:43');
+  assert.equal(h.formatQuotaCountdownLabel({ resetMs: baseNow + 4 * 86400000, remainingFraction: 0.5 }, false, baseNow, true), 'Mon 08:00');
+
+  // hasExpiredQuotaBucket ignores 100% full buckets with stale resetMs, flags <100% buckets past resetMs
+  assert.equal(
+    h.hasExpiredQuotaBucket(
+      [
+        {
+          fiveHour: { remainingFraction: 1, resetMs: baseNow - 60000 },
+          weekly: { remainingFraction: 0.88, resetMs: baseNow + 3600000 }
+        }
+      ],
+      baseNow
+    ),
+    false,
+    'Full (100%) bucket with past resetMs must NOT be treated as expired'
+  );
+  assert.equal(
+    h.hasExpiredQuotaBucket(
+      [
+        {
+          fiveHour: { remainingFraction: 0.24, resetMs: baseNow - 1000, disabled: true },
+          weekly: { remainingFraction: 0, resetMs: baseNow + 3600000 }
+        }
+      ],
+      baseNow
+    ),
+    false,
+    'Disabled bucket with past resetMs must NOT trigger forced refresh'
+  );
+  assert.equal(
+    h.hasExpiredQuotaBucket(
+      [
+        {
+          fiveHour: { remainingFraction: 0.71, resetMs: baseNow - 1000 },
+          weekly: { remainingFraction: 0.8, resetMs: baseNow + 3600000 }
+        }
+      ],
+      baseNow
+    ),
+    true,
+    'Non-full bucket whose resetMs has passed must be flagged as expired'
+  );
+});
+
+test('sanitizeConfigPatch toggles modules.quota, validates quotaStyle, and ignores unknown fields', () => {
+  const baseCfg = {
+    quotaStyle: 'segments',
+    modules: { theme: true, i18n: true, metrics: true, quota: true }
+  };
+
+  const p1 = sanitizeConfigPatch(baseCfg, {
+    quotaStyle: 'rings',
+    modules: { quota: false }
+  });
+  assert.equal(p1.quotaStyle, 'rings');
+  assert.equal(p1.modules.quota, false);
+
+  const p2 = sanitizeConfigPatch(p1, {
+    quotaStyle: 'rainbow',
+    modules: { quota: true, unknownMod: true }
+  });
+  assert.equal(p2.quotaStyle, 'rings', 'invalid quotaStyle must be ignored');
+  assert.equal(p2.modules.quota, true);
+  assert.equal(p2.modules.unknownMod, undefined);
+
+  const p3 = sanitizeConfigPatch(p2, { quotaOtherStyle: 'hidden', modules: { quotaSidebar: false } });
+  assert.equal(p3.quotaOtherStyle, 'hidden');
+  assert.equal(p3.modules.quotaSidebar, false);
+  const p4 = sanitizeConfigPatch(p3, { quotaOtherStyle: 'neon' });
+  assert.equal(p4.quotaOtherStyle, 'hidden', 'invalid quotaOtherStyle must be ignored');
+});
+
+test('Assembled quota runtime mounts before settings-button, paints cache + refreshes live, switches pool on model change, and cleans up timers/tap', async () => {
+  const fetchCalls = [];
+  const origRetrieve = async function (forceRefresh) {
+    fetchCalls.push(forceRefresh);
+    return SAMPLE_QUOTA_RESPONSE;
+  };
+  const h = await createQuotaUiHarness({
+    modelLabel: 'Claude Opus 5.5 (High)',
+    withMetricsTooltip: true,
+    retrieveQuota: origRetrieve,
+    userConfig: { modules: { i18n: true, quota: true } }
+  });
+  const { sandbox, document: fakeDoc, sidebar: sidebarBottom, settingsBtn, modelTrigger, metricsTt, fakeService, intervals } = h;
+
+  assert.deepEqual(fetchCalls, [false, true], 'Must paint from cache (false) then immediately pull live quota (true)');
+  assert.notEqual(fakeService.retrieveUserQuotaSummary, origRetrieve, 'Passive service tap should be installed while mounted');
+  const quotaEl = h.getQuotaEl();
+  assert.ok(quotaEl, '#ag-quota should mount');
+  assert.equal(quotaEl.parentElement, sidebarBottom);
+  assert.equal(quotaEl.nextElementSibling, settingsBtn, '#ag-quota must sit right before settings-button');
+  assert.ok(quotaEl.innerHTML.includes('Gemini'), 'Secondary pool mini row should show Gemini when Claude is active');
+  assert.ok(quotaEl.innerHTML.includes('>5h<') && quotaEl.innerHTML.includes('>7d<'), 'Windows must be labelled 5h / 7d');
+  assert.ok(quotaEl.innerHTML.includes('当前') && quotaEl.innerHTML.includes('Opus 5.5'), 'Active pool header shows badge and model');
+  assert.ok(quotaEl.innerHTML.includes('90<small>%</small>'), 'Active pool shows exact percentage');
+  assert.equal(quotaEl.getAttribute('data-ostyle'), 'lines');
+  const foot = metricsTt.querySelector('.ag-quota-tt');
+  assert.ok(foot && foot.innerHTML.includes('Claude·GPT') && foot.innerHTML.includes('>7d<'), 'Telemetry panel footer shows active pool quota');
+
+  // Switch model to Gemini -> re-renders secondary mini row to Claude·GPT without refetching
+  modelTrigger.setAttribute('aria-label', 'Model: Gemini 3.8 Flash (Low)');
+  modelTrigger.textContent = 'Gemini 3.8 Flash (Low)';
+  modelTrigger.innerText = 'Gemini 3.8 Flash (Low)';
+  h.triggerObserver();
+  assert.equal(fetchCalls.length, 2, 'Model change must NOT refetch quota API');
+  assert.ok(quotaEl.innerHTML.includes('Claude·GPT'), 'Secondary pool mini row should switch to Claude·GPT');
+
+  // Hovering #ag-quota must NOT open any popover panel
+  quotaEl.dispatch('mouseenter');
+  assert.equal(fakeDoc.getElementById('ag-quota-popover'), null, 'Sidebar quota block must not open a hover popover');
+
+  // Instant graphic style switching via __ag_set_quota_style without re-fetching API
+  sandbox.__ag_set_quota_style('bar');
+  assert.equal(quotaEl.getAttribute('data-style'), 'bar');
+  assert.ok(quotaEl.innerHTML.includes('ag-quota-cbar-main'));
+
+  sandbox.__ag_set_quota_style('rings');
+  assert.equal(quotaEl.getAttribute('data-style'), 'rings');
+  assert.ok(quotaEl.innerHTML.includes('ag-quota-ring-svg'));
+
+  sandbox.__ag_set_quota_style('gauge');
+  assert.equal(quotaEl.getAttribute('data-style'), 'gauge');
+  assert.ok(quotaEl.innerHTML.includes('ag-quota-gauge-svg'));
+
+  sandbox.__ag_set_quota_style('dots');
+  assert.equal(quotaEl.getAttribute('data-style'), 'dots');
+  assert.ok(quotaEl.innerHTML.includes('ag-quota-dots'));
+
+  sandbox.__ag_set_quota_style('compact');
+  assert.equal(quotaEl.getAttribute('data-style'), 'compact');
+  assert.ok(quotaEl.innerHTML.includes('ag-quota-vticks'));
+
+  sandbox.__ag_set_quota_other_style('hidden');
+  assert.ok(!quotaEl.innerHTML.includes('Claude·GPT'), 'Hidden other-pool style must not render the idle pool');
+  assert.ok(!quotaEl.innerHTML.includes('ag-quota-sep'));
+  sandbox.__ag_set_quota_other_style('text');
+  assert.ok(quotaEl.innerHTML.includes('ag-quota-o-time') && quotaEl.innerHTML.includes('Claude·GPT'), 'Text other-pool style must include concrete reset times');
+  sandbox.__ag_set_quota_other_style('segments');
+  assert.ok(quotaEl.innerHTML.includes('ag-quota-mseg') && quotaEl.innerHTML.includes('ag-quota-o-time'), 'Segments other-pool style must include concrete reset times');
+  sandbox.__ag_set_quota_other_style('rings');
+  assert.ok(quotaEl.innerHTML.includes('ag-quota-o-rcol') && quotaEl.innerHTML.includes('ag-quota-o-time'), 'Rings other-pool style must include concrete reset times');
+  sandbox.__ag_set_quota_other_style('lines');
+  assert.ok(quotaEl.innerHTML.includes('ag-quota-o-grid') && quotaEl.innerHTML.includes('ag-quota-o-time'), 'Lines other-pool style must include concrete reset times');
+  sandbox.__ag_set_quota_other_style('rows');
+  assert.ok(quotaEl.innerHTML.includes('ag-quota-orow'));
+
+  assert.equal(fetchCalls.length, 2, 'Switching display graphic styles must never trigger extra quota fetches');
+
+  // Cleanup removes DOM nodes, restores service tap, and clears all intervals
+  assert.ok(intervals.size >= 2, 'Fetch and countdown timers should be active while mounted');
+  h.cleanup();
+  assert.equal(intervals.size, 0, 'Cleanup must clear all intervals with zero leaks');
+  assert.equal(fakeService.retrieveUserQuotaSummary, origRetrieve, 'Cleanup must restore original retrieveUserQuotaSummary');
+  assert.equal(fakeDoc.getElementById('ag-quota'), null);
+  assert.equal(fakeDoc.getElementById('ag-quota-popover'), null);
+});
+
+test('Thai locale renders sidebar quota status in Thai without CJK text', async () => {
+  const h = await createQuotaUiHarness({
+    modelLabel: 'Claude Opus 5.5 (High)',
+    userConfig: { modules: { i18n: true, quota: true, quotaSidebar: true } },
+    locale: 'th-TH',
+    retrieveQuota: async () => SAMPLE_QUOTA_RESPONSE
+  });
+  const quotaEl = h.getQuotaEl();
+  assert.ok(quotaEl);
+  assert.ok(quotaEl.innerHTML.includes(String.fromCodePoint(3585,3635,3621,3633,3591,32,3651,3594,3657,3591,3634,3609)));
+  assert.equal(new RegExp('[\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uF900-\\uFAFF]', 'u').test(quotaEl.innerHTML), false);
+  h.cleanup();
+});
+
+test('Quota freshness: startup live refresh, passive native tap, window.focus wake, expired reset tick, and click-to-refresh', async () => {
+  let fakeNow = new Date(2026, 10, 26, 15, 0, 0).getTime();
+  function makeQuotaResponse(fiveHourFrac, weeklyFrac, fiveHourResetMs, weeklyResetMs) {
+    return {
+      response: {
+        groups: [
+          {
+            displayName: 'Gemini Models',
+            description: 'Models within this group: Gemini 4 Neon',
+            buckets: [
+              {
+                bucketId: 'gemini-5h',
+                window: '5h',
+                remaining: { case: 'remainingFraction', value: fiveHourFrac },
+                resetTime: { seconds: String(Math.floor(fiveHourResetMs / 1000)), nanos: 0 },
+                disabled: false
+              },
+              {
+                bucketId: 'gemini-weekly',
+                window: 'weekly',
+                remaining: { case: 'remainingFraction', value: weeklyFrac },
+                resetTime: { seconds: String(Math.floor(weeklyResetMs / 1000)), nanos: 0 },
+                disabled: false
+              }
+            ]
+          }
+        ]
+      }
+    };
+  }
+
+  let nextCacheRes = makeQuotaResponse(0.71, 0.8, fakeNow - 60000, fakeNow + 86400000);
+  let nextLiveRes = makeQuotaResponse(0.98, 1.0, fakeNow + 4 * 3600000, fakeNow + 6 * 86400000);
+  const fetchCalls = [];
+  const origRetrieve = async function (forceRefresh) {
+    fetchCalls.push(Boolean(forceRefresh));
+    return forceRefresh ? nextLiveRes : nextCacheRes;
+  };
+  const h = await createQuotaUiHarness({
+    getNow: () => fakeNow,
+    modelLabel: 'Gemini 4 Neon Extra High',
+    withMetricsTooltip: true,
+    retrieveQuota: origRetrieve,
+    userConfig: { modules: { i18n: true, quota: true } }
+  });
+  const { metricsTt, fakeService, intervals, docListeners, winListeners } = h;
+
+  const quotaEl = h.getQuotaEl();
+  assert.deepEqual(fetchCalls, [false, true], 'Startup paints stale cache then pulls live quota immediately');
+  assert.ok(quotaEl.innerHTML.includes('98<small>%</small>'), 'DOM should immediately show fresh 98% instead of stale 71%');
+
+  // Passive tap: native "查看用量" calls fakeService.retrieveUserQuotaSummary(true) -> sidebar & footer sync immediately
+  nextLiveRes = makeQuotaResponse(0.84, 0.96, fakeNow + 3 * 3600000, fakeNow + 6 * 86400000);
+  await fakeService.retrieveUserQuotaSummary(true);
+  await h.settle();
+  assert.equal(fetchCalls.length, 3, 'Passive tap must not trigger any duplicate fetch');
+  assert.ok(quotaEl.innerHTML.includes('84<small>%</small>'), 'Sidebar must sync immediately from native quota call');
+  assert.ok(metricsTt.querySelector('.ag-quota-tt').innerHTML.includes('84%'), 'Telemetry footer must sync immediately too');
+
+  // Rapid window.focus inside 30s cooldown must NOT trigger extra forceRefresh
+  fakeNow += 5000;
+  h.fireWin('focus');
+  await h.settle();
+  assert.equal(fetchCalls.length, 3, 'Window focus inside cooldown must not spam forceRefresh');
+
+  // Window focus after 30s cooldown triggers live forceRefresh
+  fakeNow += 31000;
+  nextLiveRes = makeQuotaResponse(0.79, 0.95, fakeNow + 10000, fakeNow + 6 * 86400000);
+  h.fireWin('focus');
+  await h.settle();
+  assert.deepEqual(fetchCalls.slice(-1), [true], 'Window focus after cooldown must trigger forceRefresh: true');
+  assert.ok(quotaEl.innerHTML.includes('79<small>%</small>'));
+
+  // Countdown passes resetMs -> 30s tickTimer detects expired bucket and forces live refresh
+  fakeNow += 35000;
+  nextLiveRes = makeQuotaResponse(1.0, 0.95, fakeNow + 5 * 3600000, fakeNow + 6 * 86400000);
+  const tickEntry = Array.from(intervals.values()).find((x) => x.ms === 30000);
+  assert.ok(tickEntry, '30s tick timer should exist');
+  tickEntry.fn();
+  await h.settle();
+  assert.deepEqual(fetchCalls.slice(-1), [true], 'Expired non-full bucket must trigger forceRefresh on tick');
+  assert.ok(quotaEl.innerHTML.includes('100<small>%</small>'), 'Expired bucket must refresh to newly reset 100%');
+
+  // Click-to-refresh on #ag-quota: debounced inside 5s, works immediately after 5s
+  const countBeforeClick = fetchCalls.length;
+  fakeNow += 2000;
+  quotaEl.dispatch('click');
+  await h.settle();
+  assert.equal(fetchCalls.length, countBeforeClick, 'Manual click inside 5s debounce must not spam');
+
+  fakeNow += 4000;
+  nextLiveRes = makeQuotaResponse(0.92, 0.94, fakeNow + 4 * 3600000, fakeNow + 6 * 86400000);
+  quotaEl.dispatch('click');
+  await h.settle();
+  assert.equal(fetchCalls.length, countBeforeClick + 1);
+  assert.deepEqual(fetchCalls.slice(-1), [true], 'Manual click on #ag-quota must trigger forceRefresh: true');
+  assert.ok(quotaEl.innerHTML.includes('92<small>%</small>'));
+
+  // Cleanup removes focus/visibility listeners and restores original service method
+  h.cleanup();
+  assert.equal(fakeService.retrieveUserQuotaSummary, origRetrieve, 'Cleanup must restore tapped cloudCodeService method');
+  assert.equal((winListeners.get('focus') || []).length, 0, 'Cleanup must remove window focus listener');
+  assert.equal((docListeners.get('visibilitychange') || []).length, 0, 'Cleanup must remove visibilitychange listener');
+  assert.equal(intervals.size, 0);
+});
+
+test('Quota runtime silently degrades when both modules.quota and modules.quotaSidebar are false with zero timers', async () => {
+  const h = await createQuotaUiHarness({
+    version: '1.4.1-test',
+    withSidebar: false,
+    staleQuota: true,
+    deferTimeouts: true,
+    settle: false,
+    modules: { i18n: false, metrics: false, quota: false, quotaSidebar: false }
+  });
+  assert.equal(h.getQuotaEl(), null, 'Disabling both toggles must remove stale #ag-quota node');
+  assert.equal(h.body.querySelector('.ag-quota-tt'), null, 'Disabling both toggles must remove stale .ag-quota-tt node');
+  assert.equal(h.intervals.size, 0, 'Disabling both toggles must not start any timers');
+});
+
+test('quota=false with quotaSidebar=true independently mounts sidebar quota and omits panel footer', async () => {
+  const h = await createQuotaUiHarness({
+    version: '1.4.1-test',
+    withMetricsTooltip: true,
+    staleMetricsFoot: true,
+    modules: { quota: false, quotaSidebar: true },
+    userConfig: { modules: { quota: false, quotaSidebar: true } }
+  });
+  const quotaEl = h.getQuotaEl();
+  assert.ok(quotaEl && quotaEl.innerHTML.includes('Gemini'), 'Sidebar block must still mount independently when quota=false and quotaSidebar=true');
+  assert.equal(h.metricsTt.querySelector('.ag-quota-tt'), null, 'Panel footer must be removed and omitted when quota=false');
+  h.cleanup();
+});
+
+test('quotaSidebar=false keeps the telemetry panel footer but never mounts the sidebar block', async () => {
+  const h = await createQuotaUiHarness({
+    withMetricsTooltip: true,
+    modules: { i18n: false, quota: true, quotaSidebar: false }
+  });
+  assert.equal(h.getQuotaEl(), null, 'Sidebar block must not mount when quotaSidebar is off');
+  const foot = h.metricsTt.querySelector('.ag-quota-tt');
+  assert.ok(foot && foot.innerHTML.includes('Active') && foot.innerHTML.includes('>5h<'), 'Panel footer still renders');
+});
+
+test('gauge style renders enlarged 56x30 SVG arc and high-specificity percentage CSS to avoid 100% overlap (Issue #13)', async () => {
+  const css = fs.readFileSync(path.join(ROOT_DIR, 'core', 'styles', '35-quota.css'), 'utf8');
+  const h = await createQuotaUiHarness({
+    version: '1.4.1-test',
+    quotaStyle: 'gauge',
+    modules: { i18n: false, metrics: false, quota: false, quotaSidebar: true }
+  });
+
+  const quotaEl = h.getQuotaEl();
+  assert.ok(quotaEl, 'Sidebar quota element should mount in gauge style');
+  assert.ok(
+    quotaEl.innerHTML.includes('width="56" height="30" viewBox="0 0 56 30"'),
+    'Gauge SVG must use enlarged 56x30 geometry'
+  );
+  assert.ok(
+    quotaEl.innerHTML.includes('d="M4 27 A24 24 0 0 1 52 27"'),
+    'Gauge SVG arc path must span r=24 semicircle'
+  );
+  assert.ok(
+    quotaEl.innerHTML.includes('<b class="ag-quota-gauge-pct">100%</b>'),
+    'Gauge tile should render 100% inside b.ag-quota-gauge-pct'
+  );
+  assert.match(
+    css,
+    /#ag-quota \.ag-quota-tile b\.ag-quota-gauge-pct\s*\{[^}]*font-size:\s*10\.5px;/,
+    '35-quota.css must override #ag-quota .ag-quota-tile b specificity for gauge percentage text'
+  );
+  assert.match(
+    css,
+    /#ag-quota \.ag-quota-gauge-dial\s*\{[^}]*width:\s*56px;[^}]*height:\s*30px;/,
+    '35-quota.css must match 56x30 gauge dial container dimensions'
+  );
+  h.cleanup();
+});
+
+test('Quota-A: matchActiveQuotaGroupIndex matches standalone Gemini 4 Argon pool via displayName when models is empty', () => {
+  const h = loadQuotaHelpers();
+  const groups = h.parseQuotaSummary({
+    response: {
+      groups: [
+        {
+          displayName: 'Gemini Models',
+          description: 'Models within this group: Gemini 4 Neon, Gemini 4 Carbon, Gemini 4 Hydrogen, Gemini 3.8 Flash',
+          buckets: [
+            {
+              bucketId: 'gemini-5h',
+              window: '5h',
+              remaining: { case: 'remainingFraction', value: 0.9 },
+              resetTime: { seconds: '1795631635' }
+            }
+          ]
+        },
+        {
+          displayName: 'Claude and GPT models',
+          description: 'Models within this group: Claude Opus 5.5, Claude Sonnet 5.5, GPT-OSS 120B',
+          buckets: [
+            {
+              bucketId: '3p-5h',
+              window: '5h',
+              remaining: { case: 'remainingFraction', value: 0.8 },
+              resetTime: { seconds: '1795631013' }
+            }
+          ]
+        },
+        {
+          displayName: 'Gemini 4 Argon',
+          description: '',
+          buckets: [
+            {
+              bucketId: 'argon-5h',
+              window: '5h',
+              remaining: { case: 'remainingFraction', value: 0.62 },
+              resetTime: { seconds: '1795639999' }
+            }
+          ]
+        }
+      ]
+    }
+  });
+
+  assert.deepEqual(Array.from(groups[2].models), [], 'Standalone Gemini 4 Argon group has empty models list');
+  assert.equal(h.matchActiveQuotaGroupIndex(groups, 'Gemini 4 Argon (Medium)'), 2);
+  assert.equal(h.matchActiveQuotaGroupIndex(groups, 'Gemini 4 Argon'), 2);
+  assert.equal(h.matchActiveQuotaGroupIndex(groups, 'Gemini 4 Neon'), 0);
+  assert.equal(h.matchActiveQuotaGroupIndex(groups, 'Gemini 4 Neon Extra High'), 0);
+  assert.equal(h.matchActiveQuotaGroupIndex(groups, 'Gemini 3.8 Flash'), 0);
+  assert.equal(h.matchActiveQuotaGroupIndex(groups, 'Claude Opus 5.5 (High)'), 1);
+  assert.equal(h.matchActiveQuotaGroupIndex(groups, 'Gemini 9 Ultra'), 0, 'Unknown Gemini model should fall back to generic Gemini Models');
+
+  // Ordering independence: standalone Gemini 4 Argon before generic Gemini Models
+  const reordered = [groups[2], groups[0], groups[1]];
+  assert.equal(h.matchActiveQuotaGroupIndex(reordered, 'Gemini 4 Argon (Medium)'), 0);
+  assert.equal(h.matchActiveQuotaGroupIndex(reordered, 'Gemini 4 Neon'), 1);
+  assert.equal(
+    h.matchActiveQuotaGroupIndex(reordered, 'Gemini 9 Ultra'),
+    1,
+    'Unknown Gemini fallback should prefer generic Gemini Models over standalone pool'
+  );
+
+  // Generic pool name must NOT outscore a specific model in another pool's models list
+  const genericVsSpecific = [
+    { displayName: 'Gemini Models', description: '', models: ['Gemini 4 Neon'] },
+    { displayName: 'Special Pool', description: '', models: ['Gemini Ultra'] }
+  ];
+  assert.equal(
+    h.matchActiveQuotaGroupIndex(genericVsSpecific, 'Gemini Pro Ultra'),
+    1,
+    'Generic Gemini Models displayName must not override specific models match'
+  );
+
+  // Tie-break: explicit models match wins over displayName match when scores tie
+  const tieGroups = [
+    { displayName: 'Gemini 4 Argon', description: '', models: [] },
+    { displayName: 'Dedicated Pool', description: '', models: ['Gemini 4 Argon'] }
+  ];
+  assert.equal(
+    h.matchActiveQuotaGroupIndex(tieGroups, 'Gemini 4 Argon (Medium)'),
+    1,
+    'g.models should win tie-break over g.displayName when scores are equal'
+  );
+});
+
+test('Quota-B: formatShortPoolLabel keeps Gemini Models as Gemini while giving distinct labels to specific Gemini pools', () => {
+  const h = loadQuotaHelpers();
+
+  assert.equal(h.formatShortPoolLabel('Gemini Models'), 'Gemini');
+  assert.equal(h.formatShortPoolLabel('Gemini'), 'Gemini');
+  assert.equal(h.formatShortPoolLabel('Gemini Model'), 'Gemini');
+  assert.equal(h.formatShortPoolLabel('Claude and GPT models'), 'Claude·GPT');
+  assert.equal(h.formatShortPoolLabel('Experimental Models'), 'Experimental');
+
+  assert.equal(h.formatShortPoolLabel('Gemini 4 Argon'), 'Gemini 4 Argon');
+  assert.equal(h.formatShortPoolLabel('Gemini 4 Argon Models'), 'Gemini 4 Argon');
+  assert.equal(h.formatShortPoolLabel('Gemini 3.8 Flash'), 'Gemini 3.8 Flash');
+  assert.notEqual(
+    h.formatShortPoolLabel('Gemini Models'),
+    h.formatShortPoolLabel('Gemini 4 Argon'),
+    'Generic Gemini pool and standalone Gemini 4 Argon pool must have distinct short labels'
+  );
+});
+
+test('Quota-C: formatQuotaCountdownLabel respects compact for <24h and 35-quota.css prevents crow/orow reset-time overflow', async () => {
+  const h = loadQuotaHelpers();
+  const baseNow = new Date(2026, 10, 26, 8, 0, 0).getTime();
+  const under24h = { resetMs: baseNow + (14 * 60 + 30) * 60000, remainingFraction: 0.72 };
+
+  // Non-compact (<24h) preserved verbatim
+  assert.equal(h.formatQuotaCountdownLabel(under24h, true, baseNow, false), '14:30 后重置');
+  assert.equal(h.formatQuotaCountdownLabel(under24h, false, baseNow, false), 'resets 14:30');
+
+  // Compact (<24h) emits concise width-safe countdown
+  assert.equal(h.formatQuotaCountdownLabel(under24h, true, baseNow, true), '14:30 后');
+  assert.equal(h.formatQuotaCountdownLabel(under24h, false, baseNow, true), '14:30');
+
+  // CSS assertions: flexible 4th grid column + ellipsis truncation on crow/orow reset time
+  const css = fs.readFileSync(path.join(ROOT_DIR, 'core', 'styles', '35-quota.css'), 'utf8');
+  assert.match(
+    css,
+    /#ag-quota \.ag-quota-crow\s*\{[^}]*grid-template-columns:\s*22px\s+minmax\([^)]+\)\s+minmax\([^)]+\)\s+minmax\(54px,\s*auto\);/,
+    '.ag-quota-crow must use flexible minmax(54px, auto) 4th column instead of fixed 54px'
+  );
+  assert.match(
+    css,
+    /#ag-quota \.ag-quota-crow em\s*\{[^}]*min-width:\s*0;[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap;/,
+    '.ag-quota-crow em must clip overflow cleanly with ellipsis'
+  );
+  assert.match(
+    css,
+    /#ag-quota \.ag-quota-orow\s*\{[^}]*grid-template-columns:\s*22px\s+minmax\([^)]+\)\s+minmax\([^)]+\)\s+minmax\(54px,\s*auto\);/,
+    '.ag-quota-orow must use flexible minmax(54px, auto) 4th column instead of fixed 54px'
+  );
+  assert.match(
+    css,
+    /#ag-quota \.ag-quota-orow em\s*\{[^}]*min-width:\s*0;[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap;/,
+    '.ag-quota-orow em must clip overflow cleanly with ellipsis'
+  );
+
+  // End-to-end runtime verification for compact/rows rendering and standalone Gemini 4 Argon pool selection
+  const threePoolRes = {
+    response: {
+      groups: [
+        {
+          displayName: 'Gemini Models',
+          description: 'Models within this group: Gemini 4 Neon, Gemini 3.8 Flash',
+          buckets: [
+            {
+              bucketId: 'g-5h',
+              window: '5h',
+              remaining: { case: 'remainingFraction', value: 0.85 },
+              resetTime: { seconds: String(Math.floor((baseNow + 283 * 60000) / 1000)) }
+            }
+          ]
+        },
+        {
+          displayName: 'Gemini 4 Argon',
+          description: '',
+          buckets: [
+            {
+              bucketId: 'a-5h',
+              window: '5h',
+              remaining: { case: 'remainingFraction', value: 0.62 },
+              resetTime: { seconds: String(Math.floor((baseNow + (14 * 60 + 30) * 60000) / 1000)) }
+            }
+          ]
+        }
+      ]
+    }
+  };
+  const hCompact = await createQuotaUiHarness({
+    version: '1.4.2-test',
+    now: baseNow,
+    modelLabel: 'Gemini 4 Argon (Medium)',
+    quotaStyle: 'compact',
+    quotaOtherStyle: 'rows',
+    modules: { i18n: true, metrics: false, quota: false, quotaSidebar: true },
+    retrieveQuota: async () => threePoolRes
+  });
+
+  const quotaEl = hCompact.getQuotaEl();
+  assert.ok(quotaEl, '#ag-quota must mount');
+  assert.ok(
+    quotaEl.innerHTML.includes('<span class="ag-quota-hd-name">Gemini 4 Argon</span>'),
+    'Active pool header must display standalone Gemini 4 Argon label'
+  );
+  assert.ok(
+    quotaEl.innerHTML.includes('<span class="ag-quota-o-name">Gemini</span>'),
+    'Idle pool header must remain distinct as Gemini'
+  );
+  assert.ok(
+    quotaEl.innerHTML.includes('<em>14:30 后</em>'),
+    'Compact style must render concise <24h reset label without 后重置 overflow'
+  );
+  assert.ok(
+    quotaEl.innerHTML.includes('<em>4:43 后</em>'),
+    'Rows other-pool style must render concise <24h reset label'
+  );
+  assert.ok(
+    !quotaEl.innerHTML.includes('后重置'),
+    'Compact and rows styles must not emit verbose 后重置 text'
+  );
+
+  hCompact.cleanup();
+});
+
+test('mountQuotaUi renders paused disabled 5h bucket dimmed alongside exhausted 0% weekly gauge', async () => {
+  const baseNow = new Date(2026, 11, 1, 10, 0, 0).getTime();
+  const h = await createQuotaUiHarness({
+    version: '1.4.5-test',
+    now: baseNow,
+    settingsText: '系统设置',
+    inputBoxModel: 'Claude Opus 5.5 Medium',
+    quotaStyle: 'gauge',
+    quotaOtherStyle: 'hidden',
+    modules: { i18n: true, metrics: false, quota: false, quotaSidebar: true },
+    retrieveQuota: async () => ({
+      response: {
+        groups: [
+          {
+            displayName: 'Claude and GPT models',
+            description: 'Models within this group: Claude Opus 5.5, Claude Sonnet 5.5',
+            buckets: [
+              {
+                bucketId: '3p-weekly',
+                window: 'weekly',
+                remaining: { case: 'remainingFraction', value: 0 },
+                resetTime: { seconds: String(Math.floor((baseNow + 46 * 3600000) / 1000)) },
+                disabled: false
+              },
+              {
+                bucketId: '3p-5h',
+                window: '5h',
+                remaining: { case: 'remainingFraction', value: 0.243 },
+                resetTime: { seconds: String(Math.floor((baseNow + 255 * 60000) / 1000)) },
+                disabled: true,
+                description: 'You have hit your weekly limit, the 5-hour limit does not currently apply.'
+              }
+            ]
+          }
+        ]
+      }
+    })
+  });
+
+  const quotaEl = h.getQuotaEl();
+  assert.ok(quotaEl, '#ag-quota must mount');
+  assert.match(quotaEl.innerHTML, /data-level="disabled" data-disabled="true"/, 'Disabled 5h gauge must render dimmed');
+  assert.match(quotaEl.innerHTML, />24%<\/b>[\s\S]*?>5h<\/span>/, 'Disabled 5h bucket percentage and label must still appear');
+  assert.match(quotaEl.innerHTML, /data-level="crit"[^>]*>[\s\S]*?>0%<\/b>[\s\S]*?>7d<\/span>/, 'Exhausted weekly gauge must remain crit');
+  assert.match(quotaEl.innerHTML, /class="ag-quota-hd" data-level="crit"/, 'Header dot must reflect active exhausted 7d bucket');
+
+  h.cleanup();
+});
+
+for (const tc of [
+  {
+    title: 'mountQuotaUi hoists #ag-quota above horizontal flex row wrapper around settings-button (Antigravity 2.37.0+)',
+    version: '1.5.0-test',
+    fiberOn: 'root',
+    settingsText: 'Settings',
+    withWslLabel: false,
+    expectedRowChildren: 1,
+    getComputedStyle: undefined,
+    checkMutationStability: false
+  },
+  {
+    title: 'sidebar #ag-quota climbs out of Windows horizontal WSL settings row and stays stable across MutationObserver checks',
+    version: '1.5.1-test',
+    fiberOn: 'footer',
+    settingsText: '系统设置',
+    withWslLabel: true,
+    expectedRowChildren: 2,
+    getComputedStyle: (el, refs) => {
+      if (el === refs.settingsRow) return { display: 'flex', flexDirection: 'row' };
+      if (el === refs.footer || el === refs.sidebarRoot) return { display: 'flex', flexDirection: 'column' };
+      return { display: 'block', flexDirection: 'row' };
+    },
+    checkMutationStability: true
+  }
+]) {
+  test(tc.title, async () => {
+    const h = await createQuotaUiHarness({
+      version: tc.version,
+      platform: 'win32',
+      wrapSettingsRow: true,
+      fiberOn: tc.fiberOn,
+      settingsText: tc.settingsText,
+      withWslLabel: tc.withWslLabel,
+      quotaStyle: 'segments',
+      quotaOtherStyle: 'lines',
+      modules: { i18n: true, metrics: false, quota: false, quotaSidebar: true },
+      getComputedStyle: tc.getComputedStyle
+    });
+
+    const quotaEl = h.getQuotaEl();
+    assert.ok(quotaEl, '#ag-quota must mount');
+    assert.equal(quotaEl.parentElement, h.footer, '#ag-quota must mount inside the vertical flex-col footer, not the horizontal row wrapper');
+    assert.equal(quotaEl.nextElementSibling, h.settingsRow, '#ag-quota must sit directly above the horizontal settings row');
+    assert.equal(h.settingsRow.children.length, tc.expectedRowChildren, 'Horizontal settings row children must remain untouched');
+
+    if (tc.checkMutationStability) {
+      assert.equal(h.getInsertBeforeCalls(), 1, '#ag-quota should be inserted once into vertical footer');
+      h.triggerObserver();
+      await h.settle();
+      assert.equal(quotaEl.parentElement, h.footer);
+      assert.equal(quotaEl.nextElementSibling, h.settingsRow);
+      assert.equal(h.getInsertBeforeCalls(), 1, 'checkDomAndModel must recognize hoisted target without remount thrashing');
+    }
+
+    h.cleanup();
+  });
+}

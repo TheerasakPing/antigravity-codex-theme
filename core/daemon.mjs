@@ -4,6 +4,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import {
   parseDaemonCliArgs,
@@ -35,6 +36,9 @@ const protoMod = await loadOptionalModule('daemon/protobuf.mjs');
 const lsLogMod = await loadOptionalModule('daemon/ls-log.mjs');
 const sqliteMetricsMod = await loadOptionalModule('daemon/sqlite-metrics.mjs');
 const promptSuggestMod = await loadOptionalModule('daemon/prompt-suggest.mjs');
+const activityPreviewsMod = await loadOptionalModule('daemon/activity-previews.mjs');
+
+const usageAnalyticsMod = await loadOptionalModule('daemon/usage-analytics.mjs');
 const promptLibraryMod = await loadOptionalModule('daemon/prompt-library.mjs');
 const workspaceProfileMod = await loadOptionalModule('daemon/workspace-profiles.mjs');
 const messageBookmarksMod = await loadOptionalModule('daemon/message-bookmarks.mjs');
@@ -50,19 +54,20 @@ const isCancelText = protoMod?.isCancelText || null;
 const readRecentLsRetryInfo = lsLogMod?.readRecentLsRetryInfo || null;
 
 let DatabaseSync = null;
-try {
-  const sqliteMod = await import('node:sqlite').catch(() => null);
-  if (sqliteMod && typeof sqliteMod.DatabaseSync === 'function') {
-    DatabaseSync = sqliteMod.DatabaseSync;
+if (sqliteMetricsMod || activityPreviewsMod || usageAnalyticsMod) {
+  try {
+    const sqliteMod = await import('node:sqlite').catch(() => null);
+    if (sqliteMod && typeof sqliteMod.DatabaseSync === 'function') {
+      DatabaseSync = sqliteMod.DatabaseSync;
+    }
+  } catch {
+    DatabaseSync = null;
   }
-} catch {
-  DatabaseSync = null;
 }
 
 const cliOpts = parseDaemonCliArgs(process.argv.slice(2));
 const configurationHistory = !cliOpts.safeMode && configurationHistoryMod
-  ? configurationHistoryMod.createConfigurationHistoryStore({ filePath: path.join(USER_DIR, 'config-history.json') })
-  : null;
+  ? configurationHistoryMod.createConfigurationHistoryStore({ filePath: path.join(USER_DIR, 'config-history.json') }) : null;
 const bundleCtrl = createBundleController({
   historyStore: configurationHistory,
   safeMode: cliOpts.safeMode,
@@ -85,21 +90,22 @@ const promptSuggester = promptSuggestMod
     })
   : null;
 
-const promptLibrary = !cliOpts.safeMode && promptLibraryMod
-  ? promptLibraryMod.createPromptLibraryStore({ filePath: path.join(USER_DIR, 'prompts.json') })
+const activityPreviewReader = activityPreviewsMod
+  ? activityPreviewsMod.createActivityPreviewReader({
+      getDatabaseSync: () => DatabaseSync
+    })
   : null;
 
-const workspaceProfiles = !cliOpts.safeMode && workspaceProfileMod
-  ? workspaceProfileMod.createWorkspaceProfileStore({ filePath: path.join(USER_DIR, 'workspace-profiles.json') })
+const usageAnalyticsReader = usageAnalyticsMod
+  ? usageAnalyticsMod.createUsageAnalyticsReader({
+      getDatabaseSync: () => DatabaseSync,
+      cacheFile: path.join(os.homedir(), '.gemini', 'antigravity', 'cache', 'codex-theme', 'usage-analytics.json')
+    })
   : null;
-
-const messageBookmarks = !cliOpts.safeMode && messageBookmarksMod
-  ? messageBookmarksMod.createMessageBookmarkStore({ filePath: path.join(USER_DIR, 'bookmarks.json') })
-  : null;
-
-const compatibilityInspector = compatibilityInspectorMod
-  ? () => compatibilityInspectorMod.inspectModuleCompatibility({ rootDir: ROOT_DIR, userDir: USER_DIR })
-  : null;
+const promptLibrary = !cliOpts.safeMode && promptLibraryMod ? promptLibraryMod.createPromptLibraryStore({ filePath: path.join(USER_DIR, 'prompts.json') }) : null;
+const workspaceProfiles = !cliOpts.safeMode && workspaceProfileMod ? workspaceProfileMod.createWorkspaceProfileStore({ filePath: path.join(USER_DIR, 'workspace-profiles.json') }) : null;
+const messageBookmarks = !cliOpts.safeMode && messageBookmarksMod ? messageBookmarksMod.createMessageBookmarkStore({ filePath: path.join(USER_DIR, 'bookmarks.json') }) : null;
+const compatibilityInspector = compatibilityInspectorMod ? () => compatibilityInspectorMod.inspectModuleCompatibility({ rootDir: ROOT_DIR, userDir: USER_DIR }) : null;
 
 let activePidLock = null;
 let syncTimer = null;
@@ -140,6 +146,8 @@ const cdpManager = createCdpManager({
   bundleCtrl,
   metricsReader,
   promptSuggester,
+  activityPreviewReader,
+  usageAnalyticsReader,
   promptLibrary,
   workspaceProfiles,
   messageBookmarks,
