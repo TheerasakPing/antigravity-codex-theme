@@ -89,8 +89,8 @@
       "bytes": 13514
     },
     "installer/features.mjs": {
-      "sha256": "98b5841256b9f65f95dfab4436e3851c9e9a6acf8ba93ebe0f135dcffcc9b141",
-      "bytes": 9870
+      "sha256": "205ebc665268f83fb7fef608eec3bbe0441e68b01e370545e9d08f2a4f1ae2ef",
+      "bytes": 8833
     },
     "installer/manifest.mjs": {
       "sha256": "4001613efc367581f47aa39e7080f39466810a38aff58c373eb654e54da5a651",

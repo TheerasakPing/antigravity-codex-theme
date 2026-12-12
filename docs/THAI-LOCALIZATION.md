@@ -29,9 +29,9 @@ Branch: `integration/upstream-v1.5.11-phase-1-6`
 ## ผลตรวจพจนานุกรม
 
 - คีย์ใน `core/i18n.json`: 2,509
-- รายการใน `core/locales/th-TH.json`: 2,690
+- รายการใน `core/locales/th-TH.json`: 2,800
 - คีย์ต้นทางที่ไม่มีคำแปลไทย: 0
-- รายการคำแปลที่มีเครื่องหมายคำถามซ้ำจากปัญหา Encoding: ต้องเป็น 0 หลังการตรวจครั้งสุดท้าย
+- รายการคำแปลที่มีเครื่องหมายคำถามซ้ำจากปัญหา Encoding: 0
 
 คำแปล `zh-CN` ยังคงอยู่ในชุดภาษาสำหรับผู้ใช้ที่เลือกภาษาจีนโดยเจตนา ไม่ใช่ข้อความที่ควรแสดงในโหมด `th-TH` ส่วนข้อความจีนที่ใช้ตรวจจับรูปแบบ UI ต้นทางของ Antigravity จะไม่ถูกนำมาแสดงเป็นข้อความภาษาไทย
 
@@ -57,6 +57,13 @@ git diff --check
 ```
 
 ## ขอบเขตการยืนยัน
+
+- ชุดทดสอบทั้งหมด: 290 tests, ผ่าน 288, ข้าม 2, ล้มเหลว 0
+- Package: `antigravity-codex-theme-v1.5.11.zip` ตรวจสอบไฟล์ Core 50 ไฟล์ผ่าน
+- Installed runtime: `1.5.11-stable-5031bc08`; `verify` ผ่านและ CDP พร้อมใช้งาน
+- `doctor`: 17 checks ผ่าน, 0 warnings, 0 errors; Core integrity clean และไม่พบ Daemon ซ้ำ
+- Live DOM scan: ไม่พบอักขระ CJK ใน Settings, Usage & Analytics, Quota, Session Status และ Analytics navigation
+- Activity View ปิดอยู่ในค่าปัจจุบัน แต่ Regression Test ตรวจหน้าจอภาษาไทยและยืนยันว่าไม่มี CJK แล้ว
 
 การตรวจแบบ Static และ Regression Tests ยืนยันการเลือก locale และข้อความที่โมดูลสร้างขึ้น ส่วนการตรวจ DOM จริงให้บันทึกหน้าที่เปิดตรวจและผลการสแกนแยกต่างหาก ไม่ถือว่าการไม่พบอักษรจีนในหน้าเดียวเป็นหลักฐานว่าทุกหน้าใน Antigravity ไม่มีข้อความจีนทั้งหมด
 
