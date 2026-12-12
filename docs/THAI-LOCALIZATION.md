@@ -1,47 +1,78 @@
-# Native Thai Localization
+# รายงานตรวจสอบและแก้ไขภาษาไทย (Thai Localization Audit)
 
-## User-facing behavior
+วันที่ตรวจสอบ: 12 ธันวาคม 2026
+รุ่นฐาน: Antigravity Codex Theme v1.5.11
+Branch: `integration/upstream-v1.5.11-phase-1-6`
 
-The embedded Settings page exposes three locale choices:
+## เป้าหมาย
 
-- `en` — English interface.
-- `zh-CN` — existing Simplified Chinese interface and dictionary (kept as the default for existing installations).
-- `th-TH` — native Thai interface, with English fallback only for strings outside the source dictionary or unsupported dynamic cases.
+กำหนด `th-TH` เป็นภาษาเริ่มต้นสำหรับการติดตั้งใหม่และกรณีที่ไม่มีการกำหนดภาษาไว้ ตรวจสอบให้ UI, ข้อความสถานะ, คำแนะนำ, เมนูติดตั้ง และเอกสารไม่แสดงภาษาจีนโดยไม่ตั้งใจ รักษาการรองรับ `zh-CN` สำหรับผู้ใช้ที่เลือกภาษาจีนเอง
 
-Changing the locale persists to `user/config.json` and rebuilds the injected runtime. Existing installations without a `locale` setting retain the previous Simplified Chinese behavior. The default locale is intentionally unchanged.
+## ขอบเขตที่ตรวจ
 
-## Translation policy
+- Runtime: Quota UI, Activity View, Usage Analytics, Session Status, Telemetry, Settings และ Prompt Suggestions
+- Daemon: ข้อความสถานะที่ส่งไปยัง Telemetry Renderer และคำสั่ง Prompt Suggestions
+- Installer: ชื่อและคำอธิบายโมดูล
+- Locale dictionaries: `core/i18n.json` และ `core/locales/th-TH.json`
+- เอกสารหลัก: `README.md` และเอกสารการพัฒนา
 
-Thai wording is contextual and natural for Thai developers, not word-for-word. Keep common technical vocabulary in English where that is clearer: Agent, Workspace, Context, Token, Prompt, MCP, API, Terminal, IDE, CLI, Plugin, Skills, model names, commands, paths, and keyboard shortcuts.
+## การแก้ไขในรอบนี้
 
-Never translate user-authored content, prompts, code, terminal output, model responses, or dynamic values. Permission, deletion, billing, and security messages must preserve their exact meaning and severity.
+1. แก้เงื่อนไขภาษาใน Quota, Activity View และ Usage Analytics ให้เลือกภาษาจีนเฉพาะเมื่อ `locale === 'zh-CN'` เท่านั้น ไม่ใช้การเปิดโมดูล i18n เป็นตัวตัดสินภาษา
+2. เพิ่มคำแปลไทยสำหรับ Usage Analytics, Activity View, โควตา, สถานะ และข้อความแจ้งปัญหา พร้อมรองรับรูปแบบวันที่และวันในสัปดาห์แบบไทย
+3. แก้ข้อความสถานะเซสชันและ Telemetry ให้ใช้ข้อความภาษาไทยเมื่อ `th-TH`
+4. ปรับ Prompt Suggestions ให้ระบุชัดเจนว่าต้องตอบตามภาษาของบทสนทนาปัจจุบัน และเพิ่มข้อกำหนดสำหรับข้อความภาษาไทย
+5. แปลชื่อโมดูลในตัวติดตั้งเป็นภาษาไทย
+6. ปรับ README เป็นภาษาไทย และตรวจสอบลิงก์ภาพประกอบ/เอกสาร
+7. ลบรายการคำแปลที่เสียหายจากการแปลงอักขระ และเพิ่ม Regression Tests สำหรับป้องกันการกลับมาแสดงข้อความจีนใน UI ภาษาไทย
 
-## Coverage
+## ผลตรวจพจนานุกรม
 
-- `core/i18n.json` contains **1,937** source interface keys.
-- `core/locales/th-TH.json` contains a Thai translation for **all 1,937 source keys**.
-- The locale test checks full key coverage and verifies interpolation placeholder parity.
-- The runtime includes Thai-specific formatters for quota windows, resets, relative time, usage counts, task summaries, recording messages, and accessibility labels.
-- The optional `user/i18n.th-TH.override.json` remains available for user-specific wording overrides.
+- คีย์ใน `core/i18n.json`: 2,509
+- รายการใน `core/locales/th-TH.json`: 2,690
+- คีย์ต้นทางที่ไม่มีคำแปลไทย: 0
+- รายการคำแปลที่มีเครื่องหมายคำถามซ้ำจากปัญหา Encoding: ต้องเป็น 0 หลังการตรวจครั้งสุดท้าย
 
-## Files
+คำแปล `zh-CN` ยังคงอยู่ในชุดภาษาสำหรับผู้ใช้ที่เลือกภาษาจีนโดยเจตนา ไม่ใช่ข้อความที่ควรแสดงในโหมด `th-TH` ส่วนข้อความจีนที่ใช้ตรวจจับรูปแบบ UI ต้นทางของ Antigravity จะไม่ถูกนำมาแสดงเป็นข้อความภาษาไทย
 
-- `core/i18n.json` — existing English-to-Simplified-Chinese source dictionary.
-- `core/locales/th-TH.json` — complete Thai translation of the source interface dictionary.
-- `user/i18n.override.json` — Simplified Chinese overrides.
-- `user/i18n.th-TH.override.json` — Thai overrides.
-- `core/runtime/60-i18n-engine.js` — locale-aware static and dynamic DOM translation.
-- `core/daemon/paths.mjs` — locale validation, dictionary selection, override merge, and boot payload.
-- `tests/locale.test.mjs` — locale configuration, dictionary coverage, placeholder, and runtime checks.
+## Regression Tests
 
-## Validation checklist
+รันทดสอบด้วย:
 
-- [x] Preserve old installations by defaulting missing locale to `zh-CN`.
-- [x] Validate locale identifiers against `en`, `zh-CN`, and `th-TH`.
-- [x] Keep Chinese override files separate from Thai overrides.
-- [x] Translate every key in the 1,937-entry source interface dictionary.
-- [x] Verify interpolation placeholders match the English source keys.
-- [x] Add Thai-specific dynamic quota, duration, usage, task, and accessibility formatters.
-- [ ] Run `npm run check` and `npm test` on Node.js 22.13+.
-- [ ] Perform a live Antigravity smoke test on macOS, Windows, and Linux.
-- [ ] Review visual wrapping and contextual wording in the live UI before stable release.
+```bash
+node --test tests/i18n-audit.test.mjs tests/locale.test.mjs
+node --test tests/quota-ui.test.mjs tests/activity-view.test.mjs
+node --test tests/usage-analytics-ui.test.mjs tests/status-machine.test.mjs
+node --test tests/prompt-suggestions.test.mjs
+node --test tests/protobuf-telemetry.test.mjs tests/sqlite-metrics.test.mjs
+```
+
+ก่อน Commit/Push ต้องรันชุดทดสอบทั้งหมด:
+
+```bash
+node --test tests/*.test.mjs
+node install.mjs build-manifest
+node install.mjs pack
+git diff --check
+```
+
+## ขอบเขตการยืนยัน
+
+การตรวจแบบ Static และ Regression Tests ยืนยันการเลือก locale และข้อความที่โมดูลสร้างขึ้น ส่วนการตรวจ DOM จริงให้บันทึกหน้าที่เปิดตรวจและผลการสแกนแยกต่างหาก ไม่ถือว่าการไม่พบอักษรจีนในหน้าเดียวเป็นหลักฐานว่าทุกหน้าใน Antigravity ไม่มีข้อความจีนทั้งหมด
+
+## หลักการรักษาความเข้ากันได้
+
+- ไม่ลบ `zh-CN` dictionary หรือการตรวจจับข้อความต้นทางที่จำเป็นต่อการทำงานกับ Antigravity ภาษาจีน
+- ไม่แก้ไขไฟล์ติดตั้งหลักของ Antigravity
+- เก็บข้อมูลและการตั้งค่าของผู้ใช้ไว้ใน `user/`
+- เปลี่ยนเฉพาะข้อความที่ส่วนเสริมเป็นผู้สร้างหรือควบคุมได้
+
+## ผลตรวจล่าสุด
+
+ผลตรวจล่าสุด: หน้าหลัก, Codex Theme และ Usage Analytics ไม่พบอักษรจีนในข้อความหรือ Attributes ที่มองเห็น (0 จุด)
+
+Activity View ตรวจผ่าน Regression Test โดยยังคงปิดโมดูลไว้ตามค่าตั้งค่าปัจจุบัน
+
+ทดสอบทั้งหมด 290 รายการ: ผ่าน 288, ข้าม 2, ล้มเหลว 0
+
+คีย์คำแปลไทย 2,800 รายการ; คีย์ต้นทางที่ไม่มีคำแปล 0; ค่าที่เสียหายจาก Encoding 0

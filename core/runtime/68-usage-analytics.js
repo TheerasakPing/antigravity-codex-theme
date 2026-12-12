@@ -38,10 +38,10 @@
   function formatUsageProjectLabel(projectId, locale = 'en-US') {
     const raw = String(projectId || '').trim();
     if (!raw || raw === 'Unassigned' || raw === 'outside-of-project') {
-      return isZh ? '项目外' : 'Outside of Project';
+      return locale === 'zh-CN' ? String.fromCodePoint(39033,30446,22806) : locale === 'th-TH' ? (window.__ag_i18n_dict?.['Outside of Project'] || 'Outside of Project') : 'Outside of Project';
     }
     if (raw === 'default-cli-project') {
-      return isZh ? 'CLI 项目' : 'CLI Project';
+      return locale === 'zh-CN' ? 'CLI ' + String.fromCodePoint(39033,30446) : locale === 'th-TH' ? (window.__ag_i18n_dict?.['CLI Project'] || 'CLI Project') : 'CLI Project';
     }
     return raw;
   }
@@ -66,13 +66,13 @@
   }
 
   function createUsageAnalyticsPane({ root, request, isZhUi, openChat, sshHosts }) {
-    const isThaiUi = () => boot.locale === 'th-TH';
+    const isThaiUi = () => (boot.locale || boot.userConfig?.locale) === 'th-TH';
     const locale = () => isThaiUi() ? 'th-TH' : isZhUi() ? 'zh-CN' : 'en-US';
     const t = (en, zh) => {
       if (isZhUi()) return zh;
       if (!isThaiUi()) return en;
-      const dict = window.__ag_i18n_dict || {};
-      return dict[en] || dict[Object.keys(dict).find((key) => key.toLowerCase() === String(en).toLowerCase())] || en;
+      const dict = window.__ag_i18n_dict || boot.i18nDict || {};
+      return dict[en] || boot.i18nDict?.[en] || dict[Object.keys(dict).find((key) => key.toLowerCase() === String(en).toLowerCase())] || en;
     };
     const esc = (str) => String(str ?? '').replace(/[&<>"']/g, (c) => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -185,7 +185,7 @@
       if (Number.isNaN(d.getTime())) return '—';
       const hh = String(d.getHours()).padStart(2, '0');
       const mm = String(d.getMinutes()).padStart(2, '0');
-      if (isZhUi()) return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + hh + ':' + mm;
+      return d.toLocaleDateString(locale(), { month: 'short', day: 'numeric' }) + ' ' + hh + ':' + mm;
       return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' ' + hh + ':' + mm;
     }
     function deltaHtml(cur, prev, isPoints = false) {
@@ -268,7 +268,7 @@
         : t('Non-cached ', '非缓存 ') + compact(k.effectiveTok);
       const outSubFull = t('Think ', '思考 ') + intFmt(thinking) + t(' · Reply ', ' · 回复 ') + intFmt(resp);
       const outSubShort = thinking > 0
-        ? (isZhUi() ? '含思考 ' + compact(thinking) + ' (' + thinkPct + '%)' : 'Think ' + compact(thinking) + ' (' + thinkPct + '%)')
+        ? (isZhUi() ? '含思考 ' : t('Think ', '思考 ')) + compact(thinking) + ' (' + thinkPct + '%)'
         : (outTok > 0 ? t('Reply output only', '纯回复输出') : t('No output yet', '暂无输出'));
       return '<section class="ag-ua-kpi-row ag-ua-num">' +
         '<div class="ag-ua-card ag-ua-kpi-card"><div class="ag-ua-kpi-hd"><span>' + t('Total tokens', '总 Token') + '</span>' +
@@ -325,8 +325,8 @@
               const label = disabled ? (isZhUi() ? name + ' (暂停)' : name + ' (Paused)') : name;
               const tip = disabled ? ' title="' + esc(isZhUi() ? '周限额已耗尽，当前窗口暂不生效' : (b.disabledReason || 'Paused while weekly limit is reached')) + '"' : '';
               let resetText = '—';
-              if (typeof formatQuotaCountdownLabel === 'function') resetText = formatQuotaCountdownLabel(b, isZhUi()) || '—';
-              else if (typeof formatQuotaCountdown === 'function') resetText = pct >= 100 ? t('Full', '已满') : t('Resets in ', '距重置 ') + formatQuotaCountdown(b.resetMs, b.remainingFraction);
+              if (typeof formatQuotaCountdownLabel === 'function') resetText = formatQuotaCountdownLabel(b, isZhUi(), Date.now(), false, (boot.locale || boot.userConfig?.locale) === 'th-TH') || '—';
+              else if (typeof formatQuotaCountdown === 'function') resetText = pct >= 100 ? t('Full', '已满') : t('Resets in ', '距重置 ') + formatQuotaCountdown(b.resetMs, b.remainingFraction, Date.now(), (boot.locale || boot.userConfig?.locale) === 'th-TH');
               return '<div class="ag-ua-q-win' + (disabled ? ' is-disabled' : '') + '"' + tip + '>' +
                 '<div class="ag-ua-q-top"><span>' + esc(label) + '</span><b' + pctCls + '>' + pct + '%</b></div>' +
                 '<div class="ag-ua-q-bar"><i style="width:' + pct + '%" data-level="' + lvl + '"></i></div>' +
@@ -493,7 +493,7 @@
             '</span><span><i style="background:var(--ag-ua-bar-cache)"></i>' + t('Cache', '缓存') + '</span></div>'
           : '') +
         '</div><div class="ag-ua-seg">' +
-        [['tok', 'Token'], ['calls', t('Calls', '调用')], ['hit', t('Hit %', '命中率')], ['tps', t('Speed', '速度')]].map(([k, lbl]) =>
+        [['tok', t('Token', 'Token')], ['calls', t('Calls', '调用')], ['hit', t('Hit %', '命中率')], ['tps', t('Speed', '速度')]].map(([k, lbl]) =>
           '<button type="button" data-ua-action="trend-metric" data-ua-value="' + k + '" aria-pressed="' + (metric === k) + '">' + esc(lbl) + '</button>'
         ).join('') + '</div></div>' + svgHtml + '</div>';
     }
@@ -507,7 +507,7 @@
       let body = '';
       if (mode === 'hourly') {
         const matrix = hm?.hourly || Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => ({ tok: 0, calls: 0 })));
-        const dayNames = isZhUi() ? ['周日', '周一', '周二', '周三', '周四', '周五', '周六'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        const dayNames = Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(locale(), { weekday: 'short' }).format(new Date(Date.UTC(2024, 0, 7 + i))));
         let maxTok = 0, totalCalls = 0;
         const hourTotals = new Array(24).fill(0);
         for (let d = 0; d < 7; d++) {
@@ -535,7 +535,7 @@
             const cell = matrix[d]?.[h] || { tok: 0, calls: 0 };
             const lv = heatLevel(cell.tok, maxTok);
             const tip = dayNames[d] + ' ' + String(h).padStart(2, '0') + ':00 · ' +
-              (cell.calls ? compact(cell.tok) + ' Token · ' + intFmt(cell.calls) + t(' calls', ' 次调用') : t('No activity', '无活动'));
+              (cell.calls ? compact(cell.tok) + ' ' + t('Token', 'Token') + ' · ' + intFmt(cell.calls) + t(' calls', ' 次调用') : t('No activity', '无活动'));
             cells += '<button type="button" class="ag-ua-hm7-cell" data-lv="' + lv + '" data-ua-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '"></button>';
           }
         }
@@ -562,7 +562,7 @@
             d.setDate(startDate.getDate() + w * 7 + r);
             if (r === 0 && d.getMonth() !== prevM) {
               prevM = d.getMonth();
-              months[w] = isZhUi() ? (d.getMonth() + 1) + '月' : d.toLocaleDateString('en-US', { month: 'short' });
+              months[w] = d.toLocaleDateString(locale(), { month: 'short' });
             }
             const key = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
             const fut = d.getTime() > endDate.getTime() + 43200000;
@@ -570,7 +570,7 @@
             grid[r].push({ key, fut, tok: info.tok, calls: info.calls, lv: heatLevel(info.tok, maxTok) });
           }
         }
-        const rowLbls = isZhUi() ? ['一', '', '三', '', '五', '', '日'] : ['M', '', 'W', '', 'F', '', 'S'];
+        const rowLbls = isThaiUi() ? [String.fromCodePoint(3592,46), '', String.fromCodePoint(3614,46), '', String.fromCodePoint(3624,46), '', String.fromCodePoint(3629,3634,46)] : isZhUi() ? [String.fromCodePoint(19968), '', String.fromCodePoint(19977), '', String.fromCodePoint(20116), '', String.fromCodePoint(26085)] : ['M', '', 'W', '', 'F', '', 'S'];
         let cells = '';
         for (let r = 0; r < 7; r++) {
           cells += '<div class="ag-ua-hmcal-day">' + rowLbls[r] + '</div>';
@@ -578,7 +578,7 @@
             const c = grid[r][w];
             if (c.fut) cells += '<div></div>';
             else {
-              const tip = prettyDay(c.key) + ' · ' + (c.calls ? compact(c.tok) + ' Token · ' + intFmt(c.calls) + t(' calls', ' 次调用') : t('No activity', '无活动'));
+              const tip = prettyDay(c.key) + ' · ' + (c.calls ? compact(c.tok) + ' ' + t('Token', 'Token') + ' · ' + intFmt(c.calls) + t(' calls', ' 次调用') : t('No activity', '无活动'));
               cells += '<button type="button" class="ag-ua-hmcal-cell" data-lv="' + c.lv + '" data-ua-action="day" data-ua-value="' + esc(c.key) +
                 '" aria-pressed="' + (state.selectedDay === c.key) + '" data-ua-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '"></button>';
             }
@@ -641,11 +641,11 @@
         }
         return '<div class="ag-ua-d-row">' + inner + '</div>';
       }).join('');
-      const centerSub = isSourceMode ? t('Calls', '请求') : (useCalls ? t('Calls', '调用') : 'Token');
+      const centerSub = isSourceMode ? t('Calls', '请求') : (useCalls ? t('Calls', '调用') : t('Token', 'Token'));
       const altBtnLabel = groupKey === 'tokenType' ? t('Source', '来源') : t('Calls', '调用');
       return '<div class="ag-ua-card"><div class="ag-ua-ch"><div class="ag-ua-ch-l">' + iconSvg(iconName) + '<h4>' + esc(title) + '</h4></div>' +
         '<div class="ag-ua-seg">' +
-        '<button type="button" data-ua-action="donut-mode" data-ua-value="' + groupKey + ':tok" aria-pressed="' + (mode === 'tok') + '">Token</button>' +
+        '<button type="button" data-ua-action="donut-mode" data-ua-value="' + groupKey + ':tok" aria-pressed="' + (mode === 'tok') + '">' + esc(t('Token', 'Token')) + '</button>' +
         '<button type="button" data-ua-action="donut-mode" data-ua-value="' + groupKey + ':calls" aria-pressed="' + (mode === 'calls') + '">' + esc(altBtnLabel) + '</button>' +
         '</div></div>' +
         (!items.length
@@ -708,7 +708,7 @@
       const rows = logs.items.map((item) => {
         const info = state.host
           ? { title: t('Chat ', '对话 ') + item.chatId.slice(0, 8), workspace: '' }
-          : usageAnalyticsChatInfo({ id: item.chatId, projectId: item.projectId, fallbackTitle: item.fallbackTitle }, store, t('Untitled chat', '未命名对话'), isZhUi());
+          : usageAnalyticsChatInfo({ id: item.chatId, projectId: item.projectId, fallbackTitle: item.fallbackTitle }, store, t('Untitled chat', '?????'), locale());
         const ws = info.workspace || projectLabel(item.projectId, store);
         const projChat = ws ? ws + ' · ' + info.title : info.title;
         const isErr = Boolean(item.errCode || item.errMsg);
@@ -743,7 +743,7 @@
         pageSizes.map((sz) => '<option value="' + sz + '"' + (sz === logs.pageSize ? ' selected' : '') + '>' + sz + t(' / page', ' 条/页') + '</option>').join('') +
         '</select><span class="ag-ua-chev" aria-hidden="true">⌄</span></label>';
       const jumpBox = logs.totalPages > 7
-        ? '<label class="ag-ua-pg-jump"><span>' + t('Go to', '跳至') + '</span><input type="number" min="1" max="' + logs.totalPages + '" data-ua-control="log-jump" aria-label="' + t('Jump to page', '跳转页码') + '" placeholder="' + logs.page + '"><span>' + t('', '页') + '</span></label>'
+        ? '<label class="ag-ua-pg-jump"><span>' + t('Go to', '跳至') + '</span><input type="number" min="1" max="' + logs.totalPages + '" data-ua-control="log-jump" aria-label="' + t('Jump to page', '跳转页码') + '" placeholder="' + logs.page + '"><span>' + t('page suffix', '页') + '</span></label>'
         : '';
 
       const filterSeg =
@@ -800,12 +800,11 @@
       }
       const ss = result?.scanStats;
       if (ss && ss.totalDbs > 0 && ss.failedDbs >= ss.totalDbs) {
+        if (isThaiUi()) return '<div class="ag-ua-notice" role="status">' + t(state.host ? 'Remote conversation databases could not be parsed' : 'Local conversation databases could not be parsed') + ' (' + ss.failedDbs + '/' + ss.totalDbs + ')</div>';
         return '<div class="ag-ua-notice" role="status">' +
           (state.host
-            ? t('Remote conversation databases could not be parsed (' + ss.failedDbs + '/' + ss.totalDbs + '). Try refreshing.',
-              '未能解析远程会话数据库（' + ss.failedDbs + '/' + ss.totalDbs + '），请稍后刷新重试。')
-            : t('Local conversation databases could not be parsed (' + ss.failedDbs + '/' + ss.totalDbs + '). Antigravity may have updated its schema or locked the files — try refreshing.',
-              '未能解析本地会话数据库（' + ss.failedDbs + '/' + ss.totalDbs + '），可能是 Antigravity 更新了数据结构或文件正被占用，请稍后刷新重试。')) + '</div>';
+            ? t('Remote conversation databases could not be parsed ({failed}/{total}). Try refreshing.', '未能解析远程会话数据库（{failed}/{total}），请稍后刷新重试。').replace('{failed}', ss.failedDbs).replace('{total}', ss.totalDbs)
+            : t('Local conversation databases could not be parsed ({failed}/{total}). Antigravity may have updated its schema or locked the files — try refreshing.', '未能解析本地会话数据库（{failed}/{total}），可能是 Antigravity 更新了数据结构或文件正被占用，请稍后刷新重试。').replace('{failed}', ss.failedDbs).replace('{total}', ss.totalDbs)) + '</div>';
       }
       return '';
     }
@@ -813,9 +812,9 @@
     function partialScanBanner() {
       const ss = result?.scanStats;
       if (!ss || !ss.failedDbs || ss.failedDbs >= ss.totalDbs) return '';
+      if (isThaiUi()) return '<div class="ag-ua-notice" role="status">' + t('Some usage databases were skipped') + ' (' + ss.failedDbs + '/' + ss.totalDbs + ')</div>';
       return '<div class="ag-ua-notice" role="status">' +
-        t('Skipped ' + ss.failedDbs + ' of ' + ss.totalDbs + (state.host ? ' remote' : ' local') + ' databases (locked or unrecognized schema).',
-          '已跳过 ' + ss.failedDbs + ' / ' + ss.totalDbs + ' 个无法读取或结构不兼容的' + (state.host ? '远程' : '本地') + '会话库。') + '</div>';
+        t('Skipped {failed} of {total} {scope} databases (locked or unrecognized schema).', '已跳过 {failed} / {total} 个无法读取或结构不兼容的{scope}会话库。').replace('{failed}', ss.failedDbs).replace('{total}', ss.totalDbs).replace('{scope}', state.host ? '远程' : '本地') + '</div>';
     }
 
     let tooltip = null, tooltipTarget = null;
@@ -1379,7 +1378,7 @@
       nav.id = 'ag-analytics-nav-btn';
       nav.setAttribute('data-testid', 'settings-nav-item-UsageAnalytics');
       nav.innerHTML = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 13h12M4 10V7m4 3V3m4 7V5"/></svg><span>' +
-        ((boot.locale === 'zh-CN' || (!boot.locale && MODULES.i18n)) ? String.fromCodePoint(29992,37327,19982,20998,26512) : boot.locale === 'th-TH' ? String.fromCodePoint(3585,3634,3619,3651,3594,3657,3591,3634,3609,3649,3621,3632,3585,3634,3619,3623,3636,3648,3588,3619,3634,3632,3627,3660) : 'Usage &amp; Analytics') + '</span>';
+        (((boot.locale || boot.userConfig?.locale) === 'zh-CN') ? String.fromCodePoint(29992,37327,19982,20998,26512) : (boot.locale || boot.userConfig?.locale) === 'th-TH' ? String.fromCodePoint(3585,3634,3619,3651,3594,3657,3591,3634,3609,3649,3621,3632,3585,3634,3619,3623,3636,3648,3588,3619,3634,3632,3627,3660) : 'Usage &amp; Analytics') + '</span>';
       group.insertBefore(nav, wrap?.nextSibling || null);
       root = document.createElement('div');
       root.id = 'ag-analytics-pane';
@@ -1393,7 +1392,7 @@
             .filter(host => host && !host.startsWith('-') && /^[a-zA-Z0-9_@][a-zA-Z0-9._:@-]{0,127}$/.test(host))
         )
       );
-      pane = createUsageAnalyticsPane({ root, request, isZhUi: () => Boolean(MODULES.i18n) && boot.locale === 'zh-CN', openChat, sshHosts });
+      pane = createUsageAnalyticsPane({ root, request, isZhUi: () => Boolean(MODULES.i18n) && (boot.locale || boot.userConfig?.locale) === 'zh-CN', openChat, sshHosts });
       sidebar.addEventListener('click', deactivate, true);
       nav.addEventListener('click', activate);
       if (openRequested) nav.click();

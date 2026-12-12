@@ -120,6 +120,29 @@ test('Thai locale localizes session status accessibility labels without CJK char
   assert.doesNotMatch(snap.dotTitle, /[\u3400-\u4DBF\u4E00-\u9FFF]/u);
 });
 
+test('Thai locale keeps running, retry, compact and offline status text free of CJK', () => {
+  const noCjk = (value) => assert.doesNotMatch(String(value || ''), /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/u);
+  const running = computeStatusSnapshot({
+    locale: 'th-TH', now: NOW, st: { pendingKind: 'llm' },
+    live: { matched: true, hasProvider: true, hasTrajectory: true, effRunStatus: 2, stopBtnActive: true },
+    waitSec: 12, lastHb: NOW - 1000
+  });
+  noCjk(running.chipText); noCjk(running.dotTitle); noCjk(running.noteHtml);
+  assert.match(running.chipText, /กำลังประมวลผล/);
+
+  const compact = computeStatusSnapshot({
+    locale: 'th-TH', now: NOW, st: { pendingKind: 'compact', lastModelLabel: 'Gemini 4 Hydrogen' },
+    live: { matched: true, hasProvider: true, hasTrajectory: true, effRunStatus: 2 },
+    waitSec: 75, lastHb: NOW - 1000, curModel: 'Gemini 4 Carbon'
+  });
+  noCjk(compact.chipText); noCjk(compact.dotTitle); noCjk(compact.noteHtml);
+  assert.match(compact.chipText, /กำลังบีบอัด/);
+
+  const offline = computeStatusSnapshot({ locale: 'th-TH', now: NOW, navigatorOnline: false });
+  noCjk(offline.chipText); noCjk(offline.dotTitle); noCjk(offline.noteHtml);
+  assert.equal(offline.chipText, 'ออฟไลน์');
+});
+
 test('Idle state stays steady blue even when fullyIdle is false after DONE turn', () => {
   const snap = computeStatusSnapshot({
     now: NOW,

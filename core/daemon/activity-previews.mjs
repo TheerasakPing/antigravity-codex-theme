@@ -7,7 +7,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const CANCEL_TEXT_RE = /\b(cancel(?:led|ed)?|aborted|user\s+cancel|stop\s+requested)\b|用户已取消|已取消/i;
+const ZH_CANCEL_USER = String.fromCodePoint(29992,25143,24050,21462,28040);
+const ZH_CANCELLED = String.fromCodePoint(24050,21462,28040);
+const CANCEL_TEXT_RE = new RegExp('\\b(cancel(?:led|ed)?|aborted|user\\s+cancel|stop\\s+requested)\\b|' + ZH_CANCEL_USER + '|' + ZH_CANCELLED, 'i');
 
 function parseProtoMap(buf) {
   const out = new Map();

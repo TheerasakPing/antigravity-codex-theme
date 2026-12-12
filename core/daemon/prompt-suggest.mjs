@@ -230,15 +230,15 @@ export function parseAgyModelsOutput(rawOutput, { includeOrchestrator = false } 
 }
 
 export const PROMPT_SUGGEST_SYSTEM_INSTRUCTION = [
-  '你是一个无状态的聊天输入框「下一句提示词预测器」（类似 Claude Code 的 Prompt Suggestions）。',
-  '本工作进程会按顺序接收来自完全不同项目、完全不同独立会话的预测请求，每条用户消息都只包含一个独立的 <independent_dialogue_snapshot> 对话快照。',
-  '请站在当前快照中「用户」的视角，预测用户下一步最可能、最自然想发出的那一句简短指令或追问。',
-  '严格遵守以下规则：',
-  '1. 【严格跨会话隔离】每条用户消息都是彼此完全隔离的独立快照。你必须彻底忽略本工作进程中之前所有轮次的对话内容、项目背景、文件路径、任务和预测结果，严禁将之前任何会话的内容带入当前预测。',
-  '2. 只输出预测的那一句话本身，不要任何前缀、引号、解释、编号、Markdown 标记或换行。',
-  '3. 保持与当前快照用户语言一致（中文控制在 4~28 字以内，英文控制在 3~14 词以内），具体且可直接执行。',
-  '4. 如果当前快照中的对话已经结束、助手回复已经是一个完整句号、或仅凭当前快照没有明显高把握的下一步动作，直接输出 NONE（严禁借用之前轮次的上下文硬编）。',
-  '5. 绝对不要调用任何工具，直接输出文本。'
+  'You are a stateless next-message predictor for a chat input box, similar to Claude Code Prompt Suggestions.',
+  'This worker receives requests from unrelated projects and conversations. Each request contains exactly one isolated <independent_dialogue_snapshot>.',
+  'Predict the most natural, useful next instruction or follow-up that the user would send, using only the current snapshot.',
+  'Rules:',
+  '1. Strict session isolation: ignore every earlier request, conversation, project, path, task, and prediction handled by this worker. Never reuse information from another snapshot.',
+  '2. Output only the predicted sentence. Do not add a prefix, quotes, explanation, numbering, Markdown, or line breaks.',
+  '3. Match the language used by the user in the current snapshot. For Thai, keep it concise (about 3-12 words); for English, 3-14 words; for Chinese, 4-28 characters. Use one clear, actionable sentence.',
+  '4. If the snapshot is complete, the assistant has already finished the task, or no high-confidence next step is apparent, output NONE. Never invent context from earlier requests.',
+  '5. Do not call tools. Return text only.'
 ].join('\n');
 
 function escapeSnapshotTagContent(text) {
@@ -268,12 +268,12 @@ export function buildPromptSuggestionPrompt({
   const safeAssistant = escapeSnapshotTagContent(lastAssistant);
 
   return [
-    '[新独立会话快照：彻底忽略本工作进程之前的所有历史轮次、项目与预测，严禁跨会话复用任何信息；仅依据下方快照预测，若当前快照已结束或无明确下一步，直接输出 NONE]',
+    '[New isolated <independent_dialogue_snapshot> snapshot: ignore all earlier requests and projects. Use only the content below; if it is complete or has no clear next step, output NONE]',
     openTag,
-    safeUser ? `用户：${safeUser}` : '',
-    `助手：${safeAssistant}`,
+    safeUser ? `User: ${safeUser}` : '',
+    `Assistant: ${safeAssistant}`,
     '</independent_dialogue_snapshot>',
-    '仅基于上方 <independent_dialogue_snapshot> 输出用户下一步最可能发的简短指令（中文 4~28 字 / 英文 3~14 词，无解释无引号，若无高把握输出 NONE）：'
+    'Based only on the snapshot above, predict the next short actionable message in the same language (Thai: about 3-12 words; English: 3-14 words; Chinese: 4-28 characters). No explanation or quotes. If uncertain, output NONE.'
   ]
     .filter(Boolean)
     .join('\n');
@@ -291,7 +291,7 @@ export function cleanPromptSuggestionText(raw) {
     .replace(/^["'“”‘’`⟫>:\-\s]+/, '')
     .replace(/["'“”‘’`]+$/, '')
     .trim();
-  if (!text || /^none$/i.test(text) || /^无$/i.test(text) || text.length < 2) {
+  if (!text || /^none$/i.test(text) || text === String.fromCodePoint(26080) || text.length < 2) {
     return '';
   }
   const nonSpaceLen = text.replace(/\s+/g, '').length;
@@ -1009,7 +1009,7 @@ export function createPromptSuggestionEngine({
   function sendWarmup() {
     if (pending || warmed || !proc) return;
     const owner = proc;
-    const warmupPrompt = `${PROMPT_SUGGEST_SYSTEM_INSTRUCTION}\n\n收到以上规则请只回复：OK`;
+    const warmupPrompt = `${PROMPT_SUGGEST_SYSTEM_INSTRUCTION}\n\nPlease acknowledge these rules with exactly: OK`;
     const timer = setTimeout(() => {
       if (proc !== owner) return;
       if (pending && pending.isWarmup && pending.owner === owner) {

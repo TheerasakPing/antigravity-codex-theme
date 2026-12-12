@@ -17,6 +17,7 @@ import {
   formatContextLimitLabel,
   buildInlineTelemetryHtml,
   buildMetricsTooltipHtml,
+  localizeTelemetryHtml,
   buildTurnSummaries
 } from './telemetry-renderer.mjs';
 
@@ -438,7 +439,7 @@ export function createMetricsReader({ getDatabaseSync, getConfig }) {
       const statusDotHtml = `<span class="${statusDotClass}" aria-label="${safeDotTitle}"></span>`;
 
       const turns = buildTurnSummaries(valid, userStepIdxs, manualLim, fallbackLim, cfg.locale || 'th-TH');
-      const inlineHtml = buildInlineTelemetryHtml({
+      const inlineHtml = localizeTelemetryHtml(buildInlineTelemetryHtml({
         telemetryLayout,
         telemetryCacheMode,
         statusDotHtml,
@@ -452,10 +453,10 @@ export function createMetricsReader({ getDatabaseSync, getConfig }) {
         outTok: last.outTok,
         lastCacheRate,
         sessionCacheRate
-      });
+      }), cfg.locale || 'th-TH');
 
       const streamTpsValid = streamTps > 0 && streamTps <= MAX_SANITY_STREAM_TPS;
-      const tooltipHtml = buildMetricsTooltipHtml({
+      const tooltipHtml = localizeTelemetryHtml(buildMetricsTooltipHtml({
         genIdx: last.idx + 1,
         streamTps,
         e2eTps,
@@ -487,7 +488,7 @@ export function createMetricsReader({ getDatabaseSync, getConfig }) {
         totalOut,
         totalThink,
         totalResp
-      });
+      }), cfg.locale || 'th-TH');
 
       const payload = {
         cid: cascadeId,

@@ -319,7 +319,9 @@ test('model switch serializes teardown before spawning new model and disabling d
 
 test('backend prompt instructions & per-turn payload enforce strict cross-session isolation (Issue #16)', async () => {
   assert.match(PROMPT_SUGGEST_SYSTEM_INSTRUCTION, /independent_dialogue_snapshot/);
-  assert.match(PROMPT_SUGGEST_SYSTEM_INSTRUCTION, /彻底忽略.*之前/);
+  assert.match(PROMPT_SUGGEST_SYSTEM_INSTRUCTION, /ignore every earlier request/i);
+  assert.match(PROMPT_SUGGEST_SYSTEM_INSTRUCTION, /Thai.*3-12 words/i);
+  assert.equal([...PROMPT_SUGGEST_SYSTEM_INSTRUCTION].some((c) => { const n = c.codePointAt(0); return n >= 0x3400 && n <= 0x9fff; }), false);
   assert.match(PROMPT_SUGGEST_SYSTEM_INSTRUCTION, /NONE/);
 
   const built = buildPromptSuggestionPrompt({
@@ -331,7 +333,7 @@ test('backend prompt instructions & per-turn payload enforce strict cross-sessio
   assert.ok(built.includes('<independent_dialogue_snapshot request="7" session="conv-alpha-123">'));
   assert.ok(built.includes('</independent_dialogue_snapshot_escaped>'));
   assert.ok(built.includes('</independent_dialogue_snapshot>'));
-  assert.match(built, /彻底忽略.*历史/);
+  assert.match(built, /ignore all earlier requests and projects/i);
 
   const spawned = [];
   const engine = createPromptSuggestionEngine({
@@ -352,15 +354,15 @@ test('backend prompt instructions & per-turn payload enforce strict cross-sessio
   const p = engine.suggest({
     fingerprint: 'fp-iso-1',
     conversationId: 'conv-proj-b',
-    lastUser: '部署完成了吗？',
-    lastAssistant: '是的，已经全部完成。'
+    lastUser: 'Is deployment finished?',
+    lastAssistant: 'Yes, it is complete.'
   });
   assert.equal(worker.written.length, 2);
   const sent = JSON.parse(worker.written[1]);
   assert.equal(sent.event, 'user');
-  assert.ok(sent.message.content.includes('<independent_dialogue_snapshot request="1" session="conv-proj-b">'));
-  assert.ok(sent.message.content.includes('用户：部署完成了吗？'));
-  assert.ok(sent.message.content.includes('助手：是的，已经全部完成。'));
+  assert.ok(sent.message.content.includes('User: Is deployment finished?'));
+  assert.ok(sent.message.content.includes('Assistant: Yes, it is complete.'));
+  assert.doesNotMatch(sent.message.content, /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/u);
   worker.emitStdout({ event: 'result', result: { response: 'NONE' } });
   assert.equal(await p, '');
 

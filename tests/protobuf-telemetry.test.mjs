@@ -78,13 +78,13 @@ test("localizeTelemetryHtml translates the complete metrics hover card to Thai",
   assert.match(tooltip, /สถิติการเรียกใช้ล่าสุด/);
   assert.match(tooltip, /ความเร็วสร้าง/);
   assert.match(tooltip, /เฉลี่ยรวม 120\.6/);
-  assert.match(tooltip, /บริบท/);
-  assert.match(tooltip, /อัตราแคชสะสม/);
+  assert.match(tooltip, /บริบทปัจจุบัน/);
+  assert.match(tooltip, /เวลาในการตอบ/);
+  assert.match(tooltip, /ผลลัพธ์ขั้นตอนนี้/);
+  assert.match(tooltip, /ปริมาณข้อมูลเข้ารวม/);
   assert.match(tooltip, /ดูรายละเอียด/);
-  assert.match(tooltip, /รวมรอบนี้/);
-  assert.match(tooltip, /สตรีม/);
-  assert.doesNotMatch(tooltip, /[\u3400-\u9fff]/);
-  const sample = "本轮最新调用 · 生成速度 · 端到端 120.6 · Ctx 46% · Cache 79.9% · 展开明细";
+  assert.doesNotMatch(tooltip, /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/u);
+  const sample = "\u672c\u8f6e\u6700\u65b0\u8c03\u7528 · \u4e0a\u4e0b\u6587\u7a97\u53e3 · Cache 79.9%";
   assert.equal(localizeTelemetryHtml(sample, "zh-CN"), sample);
 });
 function encodeVarint(num) {

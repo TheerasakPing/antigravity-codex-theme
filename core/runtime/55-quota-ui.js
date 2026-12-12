@@ -302,7 +302,8 @@
     return out;
   }
 
-  function formatQuotaCountdown(resetMs, remainingFraction, nowMs = Date.now()) {
+  function formatQuotaCountdown(resetMs, remainingFraction, nowMs = Date.now(), isThai = false) {
+    if (isThai) return formatQuotaResetDetail(resetMs, remainingFraction, false, nowMs, true);
     const frac = Number(remainingFraction);
     if (Number.isFinite(frac) && frac >= 0.9999) return '—';
     if (!Number.isFinite(resetMs) || resetMs <= 0) return '—';
@@ -946,7 +947,7 @@
       function buildOtherPoolHtml(group, style, isZh, nowMs, isThai = false) {
         const entries = windowEntries(group);
         const name = '<span class="ag-quota-o-name">' + escHtml(group.shortLabel) + '</span>';
-          const idle = '<em>' + (isZh ? String.fromCodePoint(26410,22312,20351,29992) : isThai ? String.fromCodePoint(3652,3617,3656,3604,3657,3634,3609) : 'Idle') + '</em>';
+          const idle = '<em>' + (isZh ? String.fromCodePoint(26410,22312,20351,29992) : isThai ? 'ว่าง' : 'Idle') + '</em>';
         if (style === 'rings') {
           const items = entries
             .map((e) => {
@@ -1237,7 +1238,7 @@
           MODULES.usageAnalytics
             ? isZh
               ? '点击打开用量与分析'
-              : 'Click to open Usage & Analytics'
+              : isThai ? 'คลิกเพื่อเปิดการใช้งานและการวิเคราะห์' : 'Click to open Usage & Analytics'
             : isZh
             ? '点击立即刷新额度'
             : isThai ? String.fromCodePoint(3588,3621,3636,3585,3648,3614,3639,3656,3629,3619,3637,3648,3615,3619,3594,3650,3588,3623,3605,3634) : 'Click to refresh quota'

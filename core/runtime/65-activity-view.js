@@ -130,13 +130,13 @@
     const projectId = String(summary.trajectoryMetadata?.projectId || '').trim();
     if (projectId) {
       if (projectId === 'outside-of-project') {
-        return isZh ? '项目外' : 'Outside of Project';
+    return isZh ? String.fromCodePoint(39033,30446,22806) : isThai ? (window.__ag_i18n_dict?.['Outside of Project'] || 'Outside of Project') : 'Outside of Project';
       }
       if (projectNameMap && typeof projectNameMap === 'object' && projectNameMap[projectId]) {
         return String(projectNameMap[projectId]).trim();
       }
       if (projectId === 'default-cli-project') {
-        return isZh ? 'CLI 项目' : 'CLI Project';
+    return isZh ? 'CLI ' + String.fromCodePoint(39033,30446) : isThai ? (window.__ag_i18n_dict?.['CLI Project'] || 'CLI Project') : 'CLI Project';
       }
       if (!/^[0-9a-f-]{36}$/i.test(projectId)) {
         return projectId;
@@ -729,7 +729,9 @@
           resetOrder: 'Reset custom order', clearReadChats: 'Clear read chats', emptyPriority: 'Nothing needs attention',
           emptyAll: 'No matching chats', showMore: 'Show more', markAsRead: 'Mark as read', markAsUnread: 'Mark as unread',
           workingTip: 'Working', taskRunningTip: 'Background task running', waitingTip: 'Needs attention', errorTip: 'Task failed',
-          unreadTipLabel: 'Unread', untitled: 'Untitled chat'
+          unreadTipLabel: 'Unread', untitled: 'Untitled chat', renameConversation: 'Rename Conversation',
+          open: 'Open', copyConversationName: 'Copy Conversation Name', copyConversationId: 'Copy Conversation ID',
+          outsideOfProject: 'Outside of Project', backgroundTasksRunning: 'background tasks running'
         };
         if (isThaiUi() || isZhUi()) {
           const dict = boot.i18nDict || {};
@@ -1007,7 +1009,7 @@
           fallbackList.push({
             id: cid,
             title: title || strings.untitled,
-            workspaceLabel: isZh ? '项目外' : 'Outside of Project',
+        workspaceLabel: isZh ? String.fromCodePoint(39033,30446,22806) : isThaiUi() ? (window.__ag_i18n_dict?.['Outside of Project'] || 'Outside of Project') : 'Outside of Project',
             previewText: previewRec ? previewRec.text : '',
             hasWaiting: false,
             waitingCount: 0,
@@ -1270,7 +1272,7 @@
           proxyInput.type = 'text';
           proxyInput.className = 'ag-av-rename-input';
           proxyInput.value = typeof inp.value === 'string' && inp.value ? inp.value : String(titleEl.textContent || '').trim();
-          proxyInput.setAttribute('aria-label', isZhUi() ? '重命名对话' : 'Rename conversation');
+          proxyInput.setAttribute('aria-label', getStrings().renameConversation);
 
           const prevDraggable = activityCard.getAttribute ? activityCard.getAttribute('draggable') : null;
           const prevTitleDisplay = titleEl.style ? titleEl.style.display || '' : '';
@@ -1762,7 +1764,7 @@
           '" data-av-mod-sec="' +
           Math.floor(modSec) +
           '"><span>' +
-          escHtml(isZhUi() ? '打开对话' : 'Open') +
+          escHtml(s.open) +
           '</span></button>' +
           (!isActiveCard
             ? '<button type="button" class="ag-av-menu-item" role="menuitem" data-av-act="ctx-toggle-unread" data-av-cid="' +
@@ -1779,12 +1781,12 @@
           '<button type="button" class="ag-av-menu-item" role="menuitem" data-av-act="ctx-copy-title" data-av-copy="' +
           escHtml(titleText) +
           '"><span>' +
-          escHtml(isZhUi() ? '复制对话名称' : 'Copy Conversation Name') +
+          escHtml(s.copyConversationName) +
           '</span></button>' +
           '<button type="button" class="ag-av-menu-item" role="menuitem" data-av-act="ctx-copy-id" data-av-copy="' +
           escHtml(cid) +
           '"><span>' +
-          escHtml(isZhUi() ? '复制对话 ID' : 'Copy Conversation ID') +
+          escHtml(s.copyConversationId) +
           '</span></button>';
         menu.setAttribute('role', 'menu');
         menu.hidden = false;
@@ -2899,7 +2901,7 @@
                 cnt > 0
                   ? isZh
                     ? `${cnt} 个后台任务运行中`
-                    : `${cnt} ${cnt === 1 ? 'task' : 'tasks'} running`
+                    : isThaiUi() ? `${cnt} งานเบื้องหลังที่กำลังทำงาน` : `${cnt} ${cnt === 1 ? 'task' : 'tasks'} running`
                   : s.taskRunningTip;
               return (
                 '<span class="ag-av-indicator ag-av-indicator-task" data-state="active" data-active-kind="task" role="status" title="' +
@@ -2946,7 +2948,7 @@
             : '<div class="ag-av-fallback">' +
               SVG_FOLDER +
               '<span class="ag-av-fallback-label">' +
-              escHtml(it.workspaceLabel || (isZh ? '项目外' : 'Outside of Project')) +
+              escHtml(it.workspaceLabel || s.outsideOfProject) +
               '</span></div>';
 
           return (

@@ -32,7 +32,7 @@ Users can install all features or only the modules they request:
 | :--- | :--- | :--- |
 | `theme` | `modules.theme` | Codex pure-white light & charcoal-dark themes (`00-base.css`, `10-light-codex.css`, `20-dark-codex.css`, `20-theme-sync.js`, including Swarm iframe sync) |
 | `i18n` | `modules.i18n` | 2,400+ Chinese UI & Electron native right-click context menu localization entries (`core/i18n.json`, `60-i18n-engine.js`, preserving English model names & project/branch/group names) |
-| `metrics` | `modules.metrics`, `modules.quota`, `modules.quotaSidebar`, `modules.sshRemote` | 4-state session status indicator (`会话状态`), L1/L2 expandable usage panels, Ink 5h/7d model quota display with live refresh & passive sync, split-screen multi-conversation stats, Side Question pane, and opt-in in-memory SSH Remote telemetry via `sshHosts` |
+| `metrics` | `modules.metrics`, `modules.quota`, `modules.quotaSidebar`, `modules.sshRemote` | Four-state session indicator and quota telemetry |
 | `fixes` | `modules.deadlockHealer`, `modules.zoomShortcuts` | Settings modal router deadlock fix & `Cmd/Ctrl + -/=/0` zoom shortcuts (`10-guards.js`) |
 | `suggest` | `modules.promptSuggestions` | Opt-in (default `false`) Ghost Text + `Tab`/`→` prompt suggestions via background `agy` worker pre-warmed on message send/generation, with per-model in-memory cache & in-flight preservation across session switches, strict `--settings` tool lockdown, and 12m idle sleep (`prompt-suggest.mjs`, `70-prompt-suggestions.js`, `40-prompt-suggestions.css`) |
 | `activity` | `modules.activityView` | Opt-in (default `false`) Codex-style Sidebar Activity View (`⌥⌘U` / `Ctrl+Alt+U`) with priority and daily grouping, intra-section drag reordering, inline rename, 2-line read-only SQLite previews, and filters (`activity-previews.mjs`, `65-activity-view.js`, `38-activity-view.css`) |
@@ -92,7 +92,7 @@ node --disable-warning=ExperimentalWarning install.mjs verify --safe-mode
 If `--safe-mode` works cleanly, inspect `~/.gemini/antigravity/codex-theme/user/` rather than `core/`.
 
 ### Configuration Tweaks (Embedded Settings UI or Hot-Reloaded `user/config.json`)
-Users can toggle modules, pick prompt-suggestion models, edit `sshHosts`, trigger manual reload, and check/apply plugin updates visually inside Antigravity under **Settings → Codex Theme** (`设置 → Codex 主题`), or edit `~/.gemini/antigravity/codex-theme/user/config.json`:
+Users can toggle modules, choose prompt-suggestion models, edit SSH hosts, reload settings, and review plugin updates.
 - **Toggle individual modules**: `"modules": { "theme": true, "i18n": true, "metrics": true, "quota": true, "quotaSidebar": true, "usageAnalytics": true, "activityView": false, "sshRemote": false, "promptSuggestions": false, "deadlockHealer": true, "zoomShortcuts": true, "cdpAutoRelaunch": true }`
 - **Enable opt-in prompt suggestions** (zero overhead / no `agy` process when disabled): set `"modules": { "promptSuggestions": true }` (optional `"promptSuggestionModel": "gemini-4-hydrogen-low"`)
 - **Enable opt-in SSH Remote telemetry** (reads remote SQLite via read-only `python3` over `ssh`, strips all conversation text remotely, zero local `.db` copy): set `"modules": { "sshRemote": true }` and `"sshHosts": ["your-ssh-host"]`

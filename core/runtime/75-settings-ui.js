@@ -398,6 +398,10 @@
         return Boolean(uiState.config.modules.i18n) && (uiState.config.locale || 'th-TH') === 'zh-CN';
       }
 
+      function isThaiUi() {
+        return Boolean(uiState.config.modules.i18n) && (uiState.config.locale || 'th-TH') === 'th-TH';
+      }
+
       function getStrings() {
         if (isZhUi()) {
           return {
@@ -425,8 +429,6 @@
             modI18nDesc: '支持 English、简体中文与泰语；未翻译词条保留英文',
             localeLbl: '界面语言',
             localeDesc: '选择 Antigravity 界面显示的语言',
-            modI18n: '中文界面汉化',
-            modI18nDesc: '内置 2,000+ 界面与原生右键菜单词条，原地更新不影响交互，关闭即恢复英文',
             modFonts: '自定义字体',
             modFontsDesc: '独立于主题，按全局或分区指定 UI、对话正文与代码等宽字体',
             fontsDefaultSummary: '默认字体',
@@ -548,7 +550,7 @@
             updBtnUpdating: '更新中…'
           };
         }
-        return {
+        const strings = {
           navTitle: 'Codex Theme',
           pageTitle: 'Codex Theme',
           manualRefreshLabel: 'Reload theme & config',
@@ -569,12 +571,10 @@
           secWorkflowHint: 'Off by default · Opt-in',
           modTheme: 'Codex Light & Dark Theme',
           modThemeDesc: 'Pure white light and charcoal dark palettes that follow IDE appearance automatically',
-          modI18n: 'Interface Localization',
-          modI18nDesc: 'Choose English, Simplified Chinese, or Thai; untranslated strings stay in English',
+          modI18n: 'Thai-first Interface Localization',
+          modI18nDesc: 'Thai is the default interface language; English and Simplified Chinese are also available',
           localeLbl: 'Interface language',
           localeDesc: 'Choose the language used by the Antigravity interface',
-          modI18n: 'Chinese UI Localization',
-          modI18nDesc: '2,000+ built-in UI & native context menu entries applied in place; disable to restore English immediately',
           modFonts: 'Custom Typography',
           modFontsDesc: 'Independent of theme; override UI, chat messages, and monospace code fonts globally or per area',
           fontsDefaultSummary: 'Default',
@@ -695,6 +695,13 @@
           updBtnSyncMain: 'Sync main',
           updBtnUpdating: 'Updating…'
         };
+        if (isThaiUi()) {
+          const dict = window.__ag_i18n_dict || {};
+          for (const key of Object.keys(strings)) {
+            if (typeof strings[key] === 'string') strings[key] = dict[strings[key]] || strings[key];
+          }
+        }
+        return strings;
       }
 
       function escHtml(s) {
@@ -2673,7 +2680,7 @@
           '<div class="ag-s-row"><div class="ag-s-row-main" style="align-items:center;justify-content:space-between;gap:16px">' +
           '<div class="ag-s-row-info"><label class="ag-s-row-label" for="ag-s-locale">' + escHtml(s.localeLbl) + '</label>' +
           '<div class="ag-s-row-desc">' + escHtml(s.localeDesc) + '</div></div>' +
-          '<select id="ag-s-locale" data-bind-locale="1" aria-label="Interface language" style="min-width:150px;max-width:190px;padding:7px 10px;border:1px solid var(--ag-s-border, #8885);border-radius:8px;background:var(--vscode-dropdown-background, var(--ag-s-card-bg, transparent));color:inherit">' +
+          '<select id="ag-s-locale" data-bind-locale="1" aria-label="' + escHtml(s.localeLbl) + '" style="min-width:150px;max-width:190px;padding:7px 10px;border:1px solid var(--ag-s-border, #8885);border-radius:8px;background:var(--vscode-dropdown-background, var(--ag-s-card-bg, transparent));color:inherit">' +
           '<option value="en" ' + ((cfg.locale || 'th-TH') === 'en' ? 'selected' : '') + '>English</option>' +
           '<option value="zh-CN" ' + ((cfg.locale || 'th-TH') === 'zh-CN' ? 'selected' : '') + '>' + String.fromCodePoint(3616,3634,3625,3634,3592,3637,3609,3605,3633,3623,3618,3656,3629) + '</option>' +
           '<option value="th-TH" ' + ((cfg.locale || 'th-TH') === 'th-TH' ? 'selected' : '') + '>ไทย</option>' +

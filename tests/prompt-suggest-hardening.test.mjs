@@ -541,9 +541,9 @@ test('lazy start skips routine syncState spawns, sleeps on idle with .db cleanup
 });
 
 test('cleanPromptSuggestionText enforces 100-char cap for CJK/mixed and 150-char cap for ASCII-dominant English text', () => {
-  assert.match(PROMPT_SUGGEST_SYSTEM_INSTRUCTION, /中文控制在 4~28 字以内，英文控制在 3~14 词以内/);
+  assert.match(PROMPT_SUGGEST_SYSTEM_INSTRUCTION, /for Chinese, 4-28 characters/i);
   const builtPrompt = buildPromptSuggestionPrompt({ lastUser: 'hi', lastAssistant: 'done' });
-  assert.match(builtPrompt, /中文 4~28 字 \/ 英文 3~14 词/);
+  assert.match(builtPrompt, /Chinese: 4-28 characters/);
 
   const cjk100 = '请'.repeat(100);
   const cjk101 = '请'.repeat(101);

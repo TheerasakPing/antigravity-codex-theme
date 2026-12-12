@@ -510,16 +510,16 @@ test('telemetryCacheMode toggles between session, step, and uncached fallback', 
   const sessionRes = reader.parseConversationMetrics(cascadeId, dir);
   assert.equal(sessionRes.stats.sessionCacheRate, '45.0%');
   assert.equal(sessionRes.stats.stepCacheRate, '90.0%');
-  assert.ok(sessionRes.inlineHtml.includes('Cache 45.0%'));
+  assert.ok(sessionRes.inlineHtml.includes('แคช 45.0%'));
 
   mode = 'step';
   const stepRes = reader.parseConversationMetrics(cascadeId, dir);
   assert.notEqual(stepRes.sig, sessionRes.sig);
-  assert.ok(stepRes.inlineHtml.includes('Cache 90.0%'));
+  assert.ok(stepRes.inlineHtml.includes('แคช 90.0%'));
 
   // Unsupported / disabled mode ('uncached') normalizes to 'session'
   mode = 'uncached';
   const uncachedRes = reader.parseConversationMetrics(cascadeId, dir);
   assert.equal(uncachedRes.sig, sessionRes.sig);
-  assert.ok(uncachedRes.inlineHtml.includes('Cache 45.0%'));
+  assert.ok(uncachedRes.inlineHtml.includes('แคช 45.0%'));
 });

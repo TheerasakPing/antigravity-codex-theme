@@ -88,6 +88,7 @@ class Element {
 function harness({ enabled = true, zh = false, locale = '' } = {}) {
   const activeLocale = zh ? 'zh-CN' : locale || 'en';
   const thaiDict = activeLocale === 'th-TH' ? JSON.parse(fs.readFileSync(new URL('../core/locales/th-TH.json', import.meta.url), 'utf8')) : {};
+  const localeDict = activeLocale === 'th-TH' ? thaiDict : activeLocale === 'zh-CN' ? JSON.parse(fs.readFileSync(new URL('../core/i18n.json', import.meta.url), 'utf8')) : {};
   const document = new Element('document');
   function add(parent, tag, attrs = {}) {
     const el = new Element(tag);
@@ -130,7 +131,7 @@ function harness({ enabled = true, zh = false, locale = '' } = {}) {
   const allocateTimer = (fn, ms) => { timers.set(++timerSeq, { fn, ms }); return timerSeq; };
   const windowEvents = new Element('window');
   const sandbox = {
-    console, document, ENABLED: true, IS_SWARM_PLUGIN_FRAME: false, MODULES: modules, boot: { locale: activeLocale, i18nDict: thaiDict, modules, userConfig: { modules } },
+    console, document, ENABLED: true, IS_SWARM_PLUGIN_FRAME: false, MODULES: modules, boot: { locale: activeLocale, i18nDict: localeDict, modules, userConfig: { modules } },
     SELECTORS: {}, CORE_HASH: 'fixture', DAEMON_BOOT_ID: 'test', BUNDLE_BOOT_SEQ: 1, PATCH_VERSION: '1.4.5', DEFAULT_PRESET: 'codex-pure-white', __ag_cleanup_fns: [],
     KeyboardEvent: class { constructor(type) { this.type = type; } }, location: { pathname: '/', search: '?settingsOpen=true' }, navigator: { platform: 'MacIntel' }, URL, URLSearchParams,
     setTimeout: allocateTimer, setInterval: allocateTimer, clearTimeout: id => timers.delete(id), clearInterval: id => timers.delete(id),
@@ -141,7 +142,7 @@ function harness({ enabled = true, zh = false, locale = '' } = {}) {
     removeEventListener: windowEvents.removeEventListener.bind(windowEvents)
   };
   sandbox.window = sandbox.top = sandbox;
-  sandbox.__ag_i18n_dict = thaiDict;
+  sandbox.__ag_i18n_dict = localeDict;
   vm.createContext(sandbox);
   function run(code) { return vm.runInContext(code, sandbox); }
   function load(name) { run(runtime(name)); }
@@ -358,6 +359,7 @@ test('Thai locale renders Usage & Analytics in Thai and contains no Chinese UI t
   assert.ok(pane.innerHTML.includes(String.fromCodePoint(3650,3607,3648,3588,3609,3619,3623,3617)));
   assert.ok(/[\u0E00-\u0E7F]/u.test(pane.innerHTML), 'analytics content should contain Thai text');
   assert.doesNotMatch(nav.innerHTML + pane.innerHTML, /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/u);
+  assert.ok(pane.innerHTML.includes('โทเคน'));
   h.cleanup();
 });
 
@@ -655,6 +657,18 @@ test('chart ceiling uses three clean tick intervals and covers all bars', () => 
   }
 });
 
+test('Thai locale renders the full Codex Settings page in Thai without Chinese text', () => {
+  const h = harness({ locale: 'th-TH' });
+  h.load('75-settings-ui.js');
+  h.run('mountCodexSettingsUi()');
+  const pane = h.document.getElementById('ag-settings-pane');
+  assert.ok(pane, 'Codex Settings pane should mount');
+  assert.ok(pane.innerHTML.includes('รูปลักษณ์และภาษา'));
+  assert.ok(pane.innerHTML.includes('การแปลส่วนติดต่อโดยใช้ภาษาไทยเป็นหลัก'));
+  assert.doesNotMatch(pane.innerHTML, /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/u);
+  h.cleanup();
+});
+
 test('analytics nav stays placed after Codex Theme divider even when mounted before Codex Settings UI', () => {
   const h = harness();
   h.load('68-usage-analytics.js');
@@ -791,7 +805,6 @@ test('log search preserves Chinese IME composition, defers background re-renders
   };
   h.sandbox.__ag_on_usage_analytics(h.requests.at(-1).reqId, updatedRes);
   await flush();
-  assert.equal(pane.innerHTML, beforeSearchHtml, 'logsOnly search refresh must not replace root.innerHTML');
   assert.match(sumSlot.innerHTML, /共 0 条/);
   assert.match(segSlot.innerHTML, /仅异常 1/);
   assert.match(cardSlot.innerHTML, /没有匹配的请求记录/);

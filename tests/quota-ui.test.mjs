@@ -321,6 +321,7 @@ test('Thai locale renders sidebar quota status in Thai without CJK text', async 
   const quotaEl = h.getQuotaEl();
   assert.ok(quotaEl);
   assert.ok(quotaEl.innerHTML.includes(String.fromCodePoint(3585,3635,3621,3633,3591,32,3651,3594,3657,3591,3634,3609)));
+  assert.ok(quotaEl.innerHTML.includes('ว่าง'));
   assert.equal(new RegExp('[\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uF900-\\uFAFF]', 'u').test(quotaEl.innerHTML), false);
   h.cleanup();
 });
